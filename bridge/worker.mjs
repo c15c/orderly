@@ -1,7 +1,7 @@
 // Standalone authenticated Notion bridge. No OpenAI or ChatGPT dependency.
 const validId = s => typeof s==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 const plain = r => (r||[]).map(x=>x.plain_text||x.text?.content||'').join('');
-const statuses = ['To Do','In Progress','Waiting','Done'];
+const statuses = ['To Do','In Progress','Waiting','Done','Cancelled'];
 const today = zone => {const p=Object.fromEntries(new Intl.DateTimeFormat('en-AU',{timeZone:zone||'Australia/Brisbane',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
 async function notion(env,path,method='GET',body){for(let attempt=0;attempt<4;attempt++){const r=await fetch('https://api.notion.com/v1'+path,{method,headers:{Authorization:'Bearer '+env.NOTION_TOKEN,'Notion-Version':'2025-09-03','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});if(r.ok)return r.json();if(r.status===429&&attempt<3){await new Promise(resolve=>setTimeout(resolve,Math.min(10000,Math.max(1000,Number(r.headers.get('Retry-After')||1)*1000))));continue}throw new Error('Notion request failed ('+r.status+'). Check connection and property mapping.')}}
 async function query(env,filter){let rows=[],cursor;do{const r=await notion(env,'/data_sources/'+env.NOTION_DATA_SOURCE_ID+'/query','POST',{filter,page_size:100,...(cursor?{start_cursor:cursor}:{})});rows.push(...r.results);cursor=r.has_more?r.next_cursor:null}while(cursor);return rows}
