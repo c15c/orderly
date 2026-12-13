@@ -1,0 +1,7 @@
+name = "orderly-notion-bridge"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+TIME_ZONE = "Australia/Brisbane"
