@@ -28,10 +28,13 @@ jobs:
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Generate app icons
         run: npx --yes @tauri-apps/cli@2 icon desktop/icon.svg --output src-tauri/icons
-      - name: Test native bridge restrictions
+      - name: Test window preferences and navigation
         run: cargo test --manifest-path src-tauri/Cargo.toml
-      - name: Test actual Cloudflare transport with native URLSession
-        run: cargo test --manifest-path src-tauri/Cargo.toml actual_worker_transport -- --ignored --nocapture
+      - name: Test standard WebKit networking and compact layout
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install webkit
+          node desktop/verify-webkit.cjs
       - name: Build universal Mac installer
         run: npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles dmg
       - name: Verify Mac app
@@ -44,9 +47,9 @@ jobs:
           hdiutil attach "$DMG" -readonly -nobrowse -mountpoint "$MOUNT"
           APP="$MOUNT/Orderly.app"
           test -d "$APP"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "0.1.4"
           lipo "$APP/Contents/MacOS/orderly" -verify_arch arm64 x86_64
           codesign --verify --deep --strict "$APP"
-          "$APP/Contents/MacOS/orderly" --bridge-probe
       - uses: actions/upload-artifact@v4
         with:
           name: Orderly-macOS-universal

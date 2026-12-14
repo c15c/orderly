@@ -1,13 +1,15 @@
-# Orderly for Mac
+# Orderly for Mac 0.1.4
 
-The desktop app loads the existing Orderly GitHub Pages site in its own macOS window. It has no address bar, a hidden window title, native traffic-light controls and a minimum requested window width of 220 logical pixels. A desktop-only stylesheet makes narrow receipt cards more compact. The website and Cloudflare Worker remain unchanged; site updates are picked up on reload.
+The desktop app loads the existing Orderly GitHub Pages site in its own resizable macOS window. It uses the webview's original browser fetch for all requests, including the Cloudflare bridge. There is no native HTTP override or remote native command capability. Normal HTTPS certificate checks, CORS and bearer authentication remain in place. The website and Worker are unchanged.
 
-The native window is restricted to the Orderly site, with Notion receipt links opened through macOS. Version 0.1.3 uses Apple's native URLSession HTTP stack with system trust and proxy settings.<account>.workers.dev endpoint. The capability is limited to the Orderly page and main window; the native client rejects redirects and all other destinations and methods. No filesystem or shell capability is exposed. The same bridge Origin and bearer authentication are retained; other endpoints use ordinary browser fetch. The app has its own browser storage: enter the existing bridge URL and key once, and leave Remember connection on this device enabled on trusted Macs. No secrets are built in. The native client uses macOS system TLS and system proxy discovery; certificate and hostname validation remain enabled. Connection errors report a safe transport category rather than raw error details.
+The default window is 378 by 760 logical pixels. To float it over other windows, choose **Orderly Window > Always on Top** in the macOS menu bar. The setting defaults to off and is saved locally.
 
 ## Install
-Open GitHub Actions, select the successful **Build Orderly for Mac** run, and download the **Orderly-macOS-universal** artifact. Unzip it, open the DMG and drag Orderly to Applications. The universal binary targets Intel and Apple Silicon. It is ad-hoc signed, not Apple notarized; macOS may block first launch. Only if you trust the build and your organization's policies allow it, follow the macOS Privacy & Security prompt to open it. No global Gatekeeper changes are needed.
 
-The app needs internet access to load the site and connect to Notion. The native build is separate from the Pages deployment.
+Open GitHub Actions, select the successful **Build Orderly for Mac** run for version 0.1.4, and download the **Orderly-macOS-universal** artifact. Unzip it, open the DMG and drag Orderly to Applications. The universal binary targets Intel and Apple Silicon. It is ad-hoc signed, not Apple notarized. Follow your organisation's application approval policy. No global Gatekeeper or certificate trust changes are needed.
 
-## Connectivity diagnostics
-Version 0.1.3 uses Apple's URLSession rather than reqwest. macOS error domain and numeric codes are returned without credentials or raw URLs. The build tests the real Worker using a deliberately invalid non-secret key (HTTP 401 expected), then repeats the probe with the signed app binary inside the DMG before publishing the installer. On an installed Mac, run `/Applications/Orderly.app/Contents/MacOS/orderly --bridge-probe` to test the same transport without accessing Notion. No security checks are disabled and redirects are rejected.
+The app needs internet access to load the site and connect to Notion. The existing bridge URL and key remain in the app's browser storage if previously saved; otherwise enter them again. No secrets are built in.
+
+## Verification
+
+CI checks ordinary WebKit fetch against the live Worker using a deliberately invalid non-secret key (HTTP 401 expected), checks desktop styling, tests window preference persistence and navigation, builds the universal DMG and verifies its version and signature. Playwright WebKit is a browser-level test, not a test of the installed app on a managed Mac. Corporate proxy and endpoint-security compatibility must still be confirmed on that Mac.
