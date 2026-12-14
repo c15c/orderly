@@ -79,7 +79,7 @@ async function createWindow() {
   nativeTheme.themeSource='dark';
   win=new BrowserWindow({
     title:'Orderly',width:378,height:760,minWidth:220,minHeight:280,
-    resizable:true,show:false,titleBarStyle:'hidden',backgroundColor:'#080808',
+    resizable:true,show:false,titleBarStyle:'default',backgroundColor:'#080808',
     alwaysOnTop:loadPreferences().alwaysOnTop,
     webPreferences:{
       preload:path.join(__dirname,'compact.cjs'),
@@ -103,6 +103,9 @@ async function createWindow() {
 }
 async function runSelfTest() {
   const window=await createWindow();
+  if (process.platform==='darwin') {
+    assert.ok(window.getContentBounds().y > window.getBounds().y,'native title bar must sit above web content');
+  }
   const security=window.webContents.getLastWebPreferences();
   assert.equal(security.nodeIntegration,false);
   assert.equal(security.contextIsolation,true);
