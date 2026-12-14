@@ -5,6 +5,8 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const {HOME,WORKER,isBoard,isNotion,isWorker} = require('./rules.cjs');
 
+const {createUpdateController} = require('./updates.cjs');
+const checkForUpdates = createUpdateController(()=>win);
 const selfTest = process.argv.includes('--self-test');
 app.setName('Orderly');
 if (selfTest) app.setPath('userData',fs.mkdtempSync(path.join(os.tmpdir(),'orderly-smoke-')));
@@ -24,7 +26,7 @@ function savePreferences() {
 function openNotion(url) { if (isNotion(url)) void shell.openExternal(url).catch(()=>{}); }
 function installMenu() {
   const menu = Menu.buildFromTemplate([
-    {role:'appMenu'}, {role:'editMenu'},
+    {label:'Orderly',submenu:[{role:'about'},{label:'Check for Updates…',click:()=>void checkForUpdates().catch(()=>{})},{type:'separator'},{role:'services'},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}]}, {role:'editMenu'},
     {label:'Orderly Window',submenu:[
       {label:'Always on Top',type:'checkbox',id:'floating',checked:loadPreferences().alwaysOnTop,click(item) {
         if (win && !win.isDestroyed()) {win.setAlwaysOnTop(item.checked);savePreferences();}
