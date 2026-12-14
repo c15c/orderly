@@ -131,6 +131,13 @@ async function runSelfTest() {
     "Array.from(document.querySelectorAll('style')).some(s=>s.textContent.includes('grid-template-columns:minmax(0,1fr)'))"
   );
   assert.equal(compact,true,'compact styling must load');
+  const drag = await window.webContents.executeJavaScript(`(() => {
+    const el = document.getElementById('orderly-window-drag');
+    if (!el) return null;
+    const r=el.getBoundingClientRect(), css=getComputedStyle(el);
+    return {left:r.left,top:r.top,height:r.height,width:r.width,region:css.getPropertyValue('app-region')||css.getPropertyValue('-webkit-app-region'),headerTop:document.querySelector('.top').getBoundingClientRect().top};
+  })()`);
+  assert.ok(drag && drag.left>=80 && drag.top===0 && drag.height===32 && drag.width>0 && drag.region==='drag' && drag.headerTop>=32,'dedicated window drag strip must not overlap controls or board: '+JSON.stringify(drag));
   assert.equal(window.isAlwaysOnTop(),false);
   window.setAlwaysOnTop(true);
   assert.equal(window.isAlwaysOnTop(),true);
