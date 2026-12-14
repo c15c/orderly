@@ -6,6 +6,8 @@
   const apply = () => {
     const style = document.createElement('style');
     style.textContent = `
+      /* Reserve room for the original macOS traffic lights at every width. */
+      .shell {padding-top:36px !important;}
       @media(max-width:420px) {
         .shell {padding:8px 8px 12px; min-width:0;}
         .top {gap:5px; padding-bottom:8px;}
