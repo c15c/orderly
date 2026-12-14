@@ -1,4 +1,4 @@
-# Orderly for Mac 0.1.9 (Electron)
+# Orderly for Mac 0.1.10 (Electron)
 
 This is the Chromium-based replacement for the Tauri desktop app. It uses the original Orderly website, with diagnostics targeting the separately deployed Vercel bridge. Requests use the renderer's standard fetch with Chromium's default system proxy settings and certificate validation. No proxy or certificate exceptions are configured. The browser renderer is sandboxed and has no Node access.
 
@@ -9,3 +9,5 @@ Install the DMG from the successful **Build Orderly Electron for Mac** GitHub Ac
 The CI smoke test launches the actual packaged app and checks the live Vercel bridge with a deliberately invalid non-secret credential (HTTP 401 expected), without reading or changing Notion tasks. It also checks the compact layout and Always on Top. Managed-device compatibility still requires a test on that device. Orderly Window > Connection Diagnostics gives the browser's transport error and whether the system proxy was selected, without exposing credentials.
 
 Startup uses the original hidden title bar with a reserved header space. The window appears before navigation, with a 20-second navigation timeout and a retry menu. This recovery build deliberately excludes the experimental updater.
+
+Drag the blank strip to the right of the native traffic lights to move the window. Task cards and buttons remain interactive.
