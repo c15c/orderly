@@ -1,0 +1,43 @@
+name: Build Orderly for Mac
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src-tauri/**'
+      - 'desktop/**'
+      - '.github/workflows/build-macos.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Rust targets
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Generate app icons
+        run: npx --yes @tauri-apps/cli@2 icon desktop/icon.svg --output src-tauri/icons
+      - name: Build universal Mac installer
+        run: npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles dmg
+      - name: Verify Mac app
+        run: |
+          APP="src-tauri/target/universal-apple-darwin/release/bundle/macos/Orderly.app"
+          lipo -verify_arch arm64 x86_64 "$APP/Contents/MacOS/orderly"
+          codesign --verify --deep --strict "$APP"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orderly-macOS-universal
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 30
