@@ -47,7 +47,7 @@ async function diagnostics() {
   await dialog.showMessageBox(win,{
     type:'info',title:'Orderly connection diagnostics',message:'Chromium connection diagnostics',
     detail:['Electron '+process.versions.electron,'Proxy: '+proxy,
-      'Worker probe: '+(probe.error || 'HTTP '+probe.status+' (401 expected)'),
+      'Vercel bridge probe: '+(probe.error || 'HTTP '+probe.status+' (401 expected)'),
       'Last transport error: '+lastNetworkError,
       'Last HTTP status: '+(lastStatus ?? 'None'),
       'No access key or task data included.'].join('\n')
@@ -70,10 +70,10 @@ async function createWindow() {
   // No proxy overrides, certificate exceptions, custom headers or fetch overrides.
   ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
   ses.setPermissionCheckHandler(()=>false);
-  ses.webRequest.onErrorOccurred({urls:['https://*.workers.dev/*']},d=>{
+  ses.webRequest.onErrorOccurred({urls:['https://orderly-bridge.vercel.app/*']},d=>{
     if (isWorker(d.url)) lastNetworkError=d.error;
   });
-  ses.webRequest.onCompleted({urls:['https://*.workers.dev/*']},d=>{
+  ses.webRequest.onCompleted({urls:['https://orderly-bridge.vercel.app/*']},d=>{
     if (isWorker(d.url)) lastStatus=d.statusCode;
   });
   nativeTheme.themeSource='dark';
@@ -120,7 +120,7 @@ async function runSelfTest() {
   const probe=await probeWorker(window);
   assert.equal(probe.status,401,JSON.stringify(probe)+'; '+lastNetworkError);
   assert.equal(probe.expected,true);
-  console.log('Packaged Electron app: renderer security, compact layout, floating window and live Worker HTTPS/CORS passed (HTTP 401 expected).');
+  console.log('Packaged Electron app: renderer security, compact layout, floating window and live Vercel bridge HTTPS/CORS passed (HTTP 401 expected).');
 }
 app.whenReady().then(async()=>{
   if(selfTest) {
