@@ -30,6 +30,8 @@ jobs:
         run: npx --yes @tauri-apps/cli@2 icon desktop/icon.svg --output src-tauri/icons
       - name: Test native bridge restrictions
         run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Test actual Cloudflare transport with native URLSession
+        run: cargo test --manifest-path src-tauri/Cargo.toml actual_worker_transport -- --ignored --nocapture
       - name: Build universal Mac installer
         run: npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles dmg
       - name: Verify Mac app
@@ -44,6 +46,7 @@ jobs:
           test -d "$APP"
           lipo "$APP/Contents/MacOS/orderly" -verify_arch arm64 x86_64
           codesign --verify --deep --strict "$APP"
+          "$APP/Contents/MacOS/orderly" --bridge-probe
       - uses: actions/upload-artifact@v4
         with:
           name: Orderly-macOS-universal
