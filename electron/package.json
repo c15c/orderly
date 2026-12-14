@@ -1,15 +1,16 @@
 {
   "name": "orderly",
   "productName": "Orderly",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Orderly desktop board for macOS",
   "author": "Orderly",
   "private": true,
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "check": "node --check main.cjs && node --check compact.cjs && node --test rules.test.cjs",
-    "dist": "electron-builder --mac dmg --universal --publish never"
+    "check": "node --check main.cjs && node --check compact.cjs && node --check updates.cjs && node --test rules.test.cjs",
+    "dist": "electron-builder --mac dmg --universal --publish never",
+    "dist:signed": "electron-builder --config signed-release.cjs --mac dmg zip --universal --publish never"
   },
   "devDependencies": {
     "electron": "45.7.0",
@@ -23,7 +24,8 @@
       "main.cjs",
       "rules.cjs",
       "compact.cjs",
-      "package.json"
+      "package.json",
+      "updates.cjs"
     ],
     "directories": {
       "output": "dist",
