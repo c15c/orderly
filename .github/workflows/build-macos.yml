@@ -32,8 +32,15 @@ jobs:
         run: npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles dmg
       - name: Verify Mac app
         run: |
-          APP="src-tauri/target/universal-apple-darwin/release/bundle/macos/Orderly.app"
-          lipo -verify_arch arm64 x86_64 "$APP/Contents/MacOS/orderly"
+          DMG="$(find src-tauri/target/universal-apple-darwin/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)"
+          test -n "$DMG"
+          hdiutil verify "$DMG"
+          MOUNT="$(mktemp -d)"
+          trap 'hdiutil detach "$MOUNT" >/dev/null 2>&1 || true; rmdir "$MOUNT" 2>/dev/null || true' EXIT
+          hdiutil attach "$DMG" -readonly -nobrowse -mountpoint "$MOUNT"
+          APP="$MOUNT/Orderly.app"
+          test -d "$APP"
+          lipo "$APP/Contents/MacOS/orderly" -verify_arch arm64 x86_64
           codesign --verify --deep --strict "$APP"
       - uses: actions/upload-artifact@v4
         with:
