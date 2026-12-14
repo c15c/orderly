@@ -36,6 +36,36 @@ fn is_bridge(url: &Url, method: &str) -> bool {
     }
 }
 
+// Classify underlying transport errors without exposing raw URLs, proxy credentials or keys.
+fn classify_transport(detail: &str) -> &'static str {
+    let detail = detail.to_ascii_lowercase();
+    if detail.contains("certificate") || detail.contains("trust") || detail.contains("ssl") || detail.contains("tls") {
+        "TLS or certificate validation"
+    } else if detail.contains("dns") || detail.contains("resolve") || detail.contains("name resolution") || detail.contains("nodename") || detail.contains("name or service not known") {
+        "DNS lookup"
+    } else if detail.contains("proxy") || detail.contains("tunnel") {
+        "proxy connection"
+    } else if detail.contains("refused") || detail.contains("reset") || detail.contains("unreachable") || detail.contains("no route") {
+        "network connection"
+    } else {
+        "unclassified transport error"
+    }
+}
+
+fn bridge_network_error(error: reqwest::Error) -> String {
+    use std::error::Error;
+    if error.is_timeout() { return "Bridge request timed out".into(); }
+    let mut detail = String::new();
+    let mut cause = error.source();
+    while let Some(source) = cause {
+        detail.push_str(&source.to_string());
+        detail.push(' ');
+        cause = source.source();
+    }
+    let reason = classify_transport(&detail);
+    format!("Mac bridge request failed ({reason})")
+}
+
 #[tauri::command]
 async fn bridge_request(url: String, method: String, token: String, body: Option<String>) -> Result<(u16, String), String> {
     let url = Url::parse(&url).map_err(|_| "Invalid bridge URL".to_string())?;
@@ -44,6 +74,7 @@ async fn bridge_request(url: String, method: String, token: String, body: Option
     if method == "GET" && body.is_some() { return Err("Unexpected request body".into()); }
     if method == "PATCH" && !body.as_ref().is_some_and(|v| v.len() <= 4096) { return Err("Invalid task update body".into()); }
     let client = reqwest::Client::builder()
+        .use_native_tls()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(std::time::Duration::from_secs(15))
         .timeout(std::time::Duration::from_secs(90))
@@ -57,11 +88,7 @@ async fn bridge_request(url: String, method: String, token: String, body: Option
     if let Some(body) = body {
         request = request.header(reqwest::header::CONTENT_TYPE, "application/json").body(body);
     }
-    let response = request.send().await.map_err(|e| {
-        if e.is_timeout() { "Bridge request timed out".to_string() }
-        else if e.is_connect() { "Native connection to the bridge failed (network or TLS)".to_string() }
-        else { "Native bridge request failed".to_string() }
-    })?;
+    let response = request.send().await.map_err(bridge_network_error)?;
     let status = response.status();
     if status.is_redirection() { return Err("Unexpected bridge redirect; request stopped".into()); }
     let body = response.text().await.map_err(|_| "Unable to read bridge response".to_string())?;
@@ -71,6 +98,14 @@ async fn bridge_request(url: String, method: String, token: String, body: Option
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn transport_error_categories_do_not_echo_details() {
+        assert_eq!(classify_transport("certificate verify failed"), "TLS or certificate validation");
+        assert_eq!(classify_transport("failed to resolve hostname"), "DNS lookup");
+        assert_eq!(classify_transport("proxy tunnel failed"), "proxy connection");
+        assert_eq!(classify_transport("connection refused"), "network connection");
+        assert_eq!(classify_transport("private unclassified detail"), "unclassified transport error");
+    }
     #[test]
     fn bridge_is_restricted() {
         let base = "https://orderly-bridge.example.workers.dev";
