@@ -1,0 +1,137 @@
+const {app,BrowserWindow,Menu,dialog,shell,session,nativeTheme} = require('electron');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const {HOME,WORKER,isBoard,isNotion,isWorker} = require('./rules.cjs');
+
+const selfTest = process.argv.includes('--self-test');
+app.setName('Orderly');
+if (selfTest) app.setPath('userData',fs.mkdtempSync(path.join(os.tmpdir(),'orderly-smoke-')));
+let win, lastNetworkError = 'No network error recorded', lastStatus = null;
+function preferencePath() { return path.join(app.getPath('userData'),'window-settings.json'); }
+function loadPreferences() {
+  try { return {alwaysOnTop: JSON.parse(fs.readFileSync(preferencePath(),'utf8')).alwaysOnTop === true}; }
+  catch { return {alwaysOnTop:false}; }
+}
+function savePreferences() {
+  if (selfTest || !win || win.isDestroyed()) return;
+  try {
+    fs.mkdirSync(app.getPath('userData'),{recursive:true});
+    fs.writeFileSync(preferencePath(),JSON.stringify({alwaysOnTop:win.isAlwaysOnTop()}),{mode:0o600});
+  } catch { console.error('Could not save window preference'); }
+}
+function openNotion(url) { if (isNotion(url)) void shell.openExternal(url).catch(()=>{}); }
+function installMenu() {
+  const menu = Menu.buildFromTemplate([
+    {role:'appMenu'}, {role:'editMenu'},
+    {label:'Orderly Window',submenu:[
+      {label:'Always on Top',type:'checkbox',id:'floating',checked:loadPreferences().alwaysOnTop,click(item) {
+        if (win && !win.isDestroyed()) {win.setAlwaysOnTop(item.checked);savePreferences();}
+      }},
+      {label:'Reload Orderly',accelerator:'CmdOrCtrl+R',click(){if(win&&!win.isDestroyed())win.reload();}},
+      {label:'Connection Diagnostics',click:()=>void diagnostics()}
+    ]}, {role:'windowMenu'}
+  ]);
+  Menu.setApplicationMenu(menu);
+}
+async function diagnostics() {
+  if (!win || win.isDestroyed() || !isBoard(win.webContents.getURL())) return;
+  let proxy='Unavailable',probe;
+  try {
+    const result=await win.webContents.session.resolveProxy(WORKER);
+    proxy=result === 'DIRECT' ? 'Direct according to Chromium system settings' : 'System proxy selected';
+  } catch {}
+  try {probe=await probeWorker(win);}
+  catch {probe={error:'Could not run browser probe'};}
+  await dialog.showMessageBox(win,{
+    type:'info',title:'Orderly connection diagnostics',message:'Chromium connection diagnostics',
+    detail:['Electron '+process.versions.electron,'Proxy: '+proxy,
+      'Worker probe: '+(probe.error || 'HTTP '+probe.status+' (401 expected)'),
+      'Last transport error: '+lastNetworkError,
+      'Last HTTP status: '+(lastStatus ?? 'None'),
+      'No access key or task data included.'].join('\n')
+  });
+}
+async function probeWorker(window) {
+  return window.webContents.executeJavaScript(`(async () => {
+    try {
+      const r = await fetch(${JSON.stringify(WORKER)},{
+        headers:{Authorization:'Bearer orderly-connectivity-probe-not-a-secret'},cache:'no-store',
+        signal:AbortSignal.timeout(30000)
+      });
+      return {status:r.status,expected:(await r.text()).includes('Invalid access key')};
+    } catch(e) {return {error:e.name+': '+e.message};}
+  })()`);
+}
+async function createWindow() {
+  const ses = session.defaultSession;
+  // Default Chromium system proxy, OS trust and normal web security.
+  // No proxy overrides, certificate exceptions, custom headers or fetch overrides.
+  ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
+  ses.setPermissionCheckHandler(()=>false);
+  ses.webRequest.onErrorOccurred({urls:['https://*.workers.dev/*']},d=>{
+    if (isWorker(d.url)) lastNetworkError=d.error;
+  });
+  ses.webRequest.onCompleted({urls:['https://*.workers.dev/*']},d=>{
+    if (isWorker(d.url)) lastStatus=d.statusCode;
+  });
+  nativeTheme.themeSource='dark';
+  win=new BrowserWindow({
+    title:'Orderly',width:378,height:760,minWidth:220,minHeight:280,
+    resizable:true,show:false,titleBarStyle:'hidden',backgroundColor:'#080808',
+    alwaysOnTop:loadPreferences().alwaysOnTop,
+    webPreferences:{
+      preload:path.join(__dirname,'compact.cjs'),
+      sandbox:true,contextIsolation:true,nodeIntegration:false,
+      webSecurity:true,allowRunningInsecureContent:false,webviewTag:false
+    }
+  });
+  const window=win;
+  window.webContents.on('will-navigate',(event,url)=>{
+    if (!isBoard(url)) {event.preventDefault();openNotion(url);}
+  });
+  window.webContents.on('will-redirect',(event,url)=>{
+    if (!isBoard(url)) event.preventDefault();
+  });
+  window.webContents.setWindowOpenHandler(({url})=>{openNotion(url);return {action:'deny'};});
+  window.webContents.on('will-attach-webview',event=>event.preventDefault());
+  window.on('closed',()=>{if(win===window)win=null;});
+  if (!selfTest) window.once('ready-to-show',()=>window.show());
+  await window.loadURL(HOME);
+  return window;
+}
+async function runSelfTest() {
+  const window=await createWindow();
+  const security=window.webContents.getLastWebPreferences();
+  assert.equal(security.nodeIntegration,false);
+  assert.equal(security.contextIsolation,true);
+  assert.equal(security.sandbox,true);
+  assert.equal(security.webSecurity,true);
+  assert.ok(isBoard(window.webContents.getURL()));
+  const compact=await window.webContents.executeJavaScript(
+    "Array.from(document.querySelectorAll('style')).some(s=>s.textContent.includes('grid-template-columns:minmax(0,1fr)'))"
+  );
+  assert.equal(compact,true,'compact styling must load');
+  assert.equal(window.isAlwaysOnTop(),false);
+  window.setAlwaysOnTop(true);
+  assert.equal(window.isAlwaysOnTop(),true);
+  window.setAlwaysOnTop(false);
+  const probe=await probeWorker(window);
+  assert.equal(probe.status,401,JSON.stringify(probe)+'; '+lastNetworkError);
+  assert.equal(probe.expected,true);
+  console.log('Packaged Electron app: renderer security, compact layout, floating window and live Worker HTTPS/CORS passed (HTTP 401 expected).');
+}
+app.whenReady().then(async()=>{
+  if(selfTest) {
+    const timeout=setTimeout(()=>{console.error('Electron self-test timed out');app.exit(1);},90000);
+    try {await runSelfTest();clearTimeout(timeout);app.exit(0);}
+    catch(e){clearTimeout(timeout);console.error(e);app.exit(1);}
+    return;
+  }
+  installMenu();
+  try {await createWindow();}
+  catch {if(win&&!win.isDestroyed()){win.show();dialog.showErrorBox('Orderly','Unable to load the board. Use Orderly Window > Reload Orderly to retry.');}}
+  app.on('activate',()=>{if(!win)void createWindow().catch(()=>{});});
+});
+app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});

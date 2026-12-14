@@ -1,0 +1,46 @@
+{
+  "name": "orderly",
+  "productName": "Orderly",
+  "version": "0.1.5",
+  "description": "Orderly desktop board for macOS",
+  "author": "Orderly",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check main.cjs && node --check compact.cjs && node --test rules.test.cjs",
+    "dist": "electron-builder --mac dmg --universal --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.c15c.orderly",
+    "productName": "Orderly",
+    "asar": true,
+    "files": [
+      "main.cjs",
+      "rules.cjs",
+      "compact.cjs",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "build/icon.icns",
+      "identity": "-",
+      "notarize": false,
+      "category": "public.app-category.productivity",
+      "artifactName": "Orderly-${version}-${arch}.${ext}"
+    },
+    "dmg": {
+      "sign": false
+    }
+  }
+}

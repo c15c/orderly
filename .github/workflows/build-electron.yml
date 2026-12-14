@@ -1,0 +1,54 @@
+name: Build Orderly Electron for Mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'electron/**'
+      - '.github/workflows/build-electron.yml'
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate existing Orderly icon
+        run: |
+          mkdir -p electron/build
+          npx --yes @tauri-apps/cli@2 icon desktop/icon.svg --output electron/build
+          test -f electron/build/icon.icns
+      - name: Install pinned Electron and packaging tools
+        working-directory: electron
+        run: npm install --no-audit --no-fund
+      - name: Check navigation rules and JavaScript
+        working-directory: electron
+        run: npm run check
+      - name: Build universal Mac DMG
+        working-directory: electron
+        run: npm run dist
+      - name: Verify and run actual packaged app
+        run: |
+          set -euo pipefail
+          DMG="$(find electron/dist -maxdepth 1 -name '*.dmg' -print -quit)"
+          test -n "$DMG"
+          hdiutil verify "$DMG"
+          MOUNT="$(mktemp -d)"
+          trap 'hdiutil detach "$MOUNT" >/dev/null 2>&1 || true; rmdir "$MOUNT" 2>/dev/null || true' EXIT
+          hdiutil attach "$DMG" -readonly -nobrowse -mountpoint "$MOUNT"
+          APP="$MOUNT/Orderly.app"
+          test -d "$APP"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "0.1.5"
+          lipo "$APP/Contents/MacOS/Orderly" -verify_arch arm64 x86_64
+          codesign --verify --deep --strict "$APP"
+          "$APP/Contents/MacOS/Orderly" --self-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orderly-Electron-macOS-universal
+          path: electron/dist/*.dmg
+          if-no-files-found: error
+          retention-days: 30
