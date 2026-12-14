@@ -1,6 +1,34 @@
 // Desktop-only styling. The public web app is unchanged.
 (() => {
   if (location.origin !== 'https://c15c.github.io' || !/^\/orderly(?:\/|$)/.test(location.pathname)) return;
+
+  // The native request is restricted to Orderly's Worker task endpoints.
+  // Other requests retain normal browser behaviour. Never retry a write automatically.
+  const browserFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    if (typeof input !== 'string') return browserFetch(input, init);
+    let url;
+    try { url = new URL(input, location.href); } catch { return browserFetch(input, init); }
+    const method = (init?.method || 'GET').toUpperCase();
+    const allowed = url.protocol === 'https:' && /^orderly-bridge\.[a-z0-9-]+\.workers\.dev$/.test(url.hostname)
+      && !url.port && !url.username && !url.password && !url.search && !url.hash
+      && ((method === 'GET' && url.pathname === '/tasks') ||
+          (method === 'PATCH' && /^\/tasks\/[0-9a-f-]{36}$/i.test(url.pathname)));
+    if (!allowed) return browserFetch(input, init);
+    const auth = new Headers(init?.headers).get('Authorization') || '';
+    if (!auth.startsWith('Bearer ')) throw new Error('Missing bridge key');
+    const invoke = window.__TAURI__?.core?.invoke;
+    if (!invoke) throw new Error('Native bridge connection is unavailable');
+    try {
+      const [status, body] = await invoke('bridge_request', {
+        url: url.href, method, token: auth.slice(7), body: init?.body ?? null
+      });
+      return new Response([204,205,304].includes(status) ? null : body, {status, headers:{'Content-Type':'application/json'}});
+    } catch (error) {
+      throw new Error(typeof error === 'string' ? error : error?.message || 'Native bridge connection failed');
+    }
+  };
+
   const apply = () => {
     const style = document.createElement('style');
     style.textContent = `
