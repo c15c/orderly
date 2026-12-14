@@ -48,7 +48,7 @@ fn main() {
                 .build()?;
             let toggle = CheckMenuItem::with_id(app, "always-on-top", "Always on Top", true, floating, None::<&str>)?;
             let options = Submenu::with_items(app, "Orderly Window", true, &[&toggle])?;
-            let menu = Menu::default(app)?;
+            let menu = Menu::default(app.handle())?;
             menu.append(&options)?;
             app.set_menu(menu)?;
             app.on_menu_event(move |_app, event| {
