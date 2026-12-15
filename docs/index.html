@@ -9,6 +9,26 @@
 @keyframes scrunch-ticket{0%{opacity:1;transform:scale(1) rotate(0);clip-path:polygon(0 0,50% 0,100% 0,100% 34%,100% 68%,100% 100%,67% 100%,33% 100%,0 100%,0 66%,0 33%,0 12%)}24%{opacity:1;transform:scale(.94,.9) rotate(-3deg) skew(3deg,-2deg);clip-path:polygon(6% 5%,44% 10%,95% 0,91% 33%,97% 66%,87% 94%,64% 87%,30% 97%,3% 85%,12% 60%,0 34%,10% 15%)}58%{opacity:1;transform:scale(.62,.48) rotate(8deg) skew(-8deg,4deg);clip-path:polygon(12% 9%,45% 24%,87% 3%,83% 35%,96% 58%,75% 91%,60% 79%,27% 96%,4% 71%,18% 55%,4% 34%,23% 20%)}82%{opacity:.9;transform:translateY(5px) scale(.24,.19) rotate(-13deg);clip-path:polygon(17% 8%,48% 21%,81% 10%,90% 34%,96% 57%,75% 82%,58% 94%,28% 88%,9% 70%,13% 51%,3% 33%,24% 19%)}100%{opacity:0;transform:translateY(13px) scale(.05) rotate(18deg);clip-path:polygon(17% 8%,48% 21%,81% 10%,90% 34%,96% 57%,75% 82%,58% 94%,28% 88%,9% 70%,13% 51%,3% 33%,24% 19%)}}
 @keyframes scrunch-folds{0%{opacity:0}25%{opacity:.55}65%,100%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.ticket.leaving,.ticket.leaving::after{animation:none!important}}
+#board.radar-list{display:block;max-width:780px;margin:0 auto;color:#f3f4ef}
+.radar-list .quiet{font-size:12px;color:#ccc;min-height:36px}
+.radar-bar,.radar-controls{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.radar-row{padding:18px 0;border-top:1px solid #303330;overflow-wrap:anywhere}
+.radar-row h2{font:550 17px/1.35 var(--sans);margin:10px 0;letter-spacing:-.25px}
+.radar-state,.radar-source,.radar-error{font:11px/1.5 var(--mono);color:#a8ada9}
+.radar-state{color:#86efad;text-transform:uppercase;letter-spacing:.7px;flex:none}
+.radar-row[data-status="Overdue"] .radar-state,.radar-error{color:#ff9386}
+.radar-row[data-status="Possible match"] .radar-state{color:#ffd080}
+.radar-row a{text-align:right;text-underline-offset:3px}
+.radar-controls{justify-content:flex-start;gap:18px;flex-wrap:wrap;margin-top:12px}
+.radar-controls .new{font-size:12px;padding:9px 12px}
+.radar-select,.radar-search{background:#151615;color:#eee;border:1px solid #424542;border-radius:4px;padding:12px;width:100%;font:14px var(--sans)}
+.radar-title{overflow-wrap:anywhere}
+.radar-new:before,.radar-list>.radar-bar>span:before{content:'';display:inline-block;vertical-align:middle;margin-right:6px;width:11px;height:11px;border:1px solid #76db96;border-radius:50%;background:conic-gradient(transparent 48%,#72ffa6 99%,transparent);animation:sweep 3s linear infinite}
+.radar-list>.radar-bar>span:before{animation-iteration-count:2}
+@keyframes sweep{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.radar-new:before,.radar-list>.radar-bar>span:before{animation:none}}
+.toolbar,.tabs,.modal .actions{flex-wrap:wrap}
+@media(max-width:420px){.radar-controls{gap:12px}.radar-controls .new{padding:8px}.radar-row h2{font-size:16px}}
 </style></head><body><main class="shell"><header class="top"><div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path fill="#f8f8f5" d="M3 3h11v26l-2.75-2-2.75 2-2.75-2L3 29zm15 0h11v26l-2.75-2-2.75 2-2.75-2L18 29z"/><path stroke="#111" stroke-width="1.4" d="M6 9h5m-5 4h5m10-4h5m-5 4h5m-5 4h5"/></svg>orderly.</div><div class="topright"><div class="connection"><strong id="dateLabel"></strong><small id="connection">● LOCAL WORKSPACE</small></div><button class="iconbtn" id="refresh" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button><button class="iconbtn" id="settings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="3"/><path d="m10 2-1 3-3 1-3 0-1 4 2 2-1 3-1 2 3 3 3-1 3 1 1 2 4-1 1-3 3-1 2-2-1-4-3-1-1-3-2-2-4 1z"/></svg></button></div></header><div class="toolbar"><nav class="tabs" aria-label="Order filters"><button class="tab active" data-view="open">Open</button><button class="tab" data-view="waiting">Waiting</button><button class="tab" data-view="done">Done</button></nav><button id="add" class="new">＋ New task</button></div><div id="notice" class="notice" hidden role="status"></div><section class="board" id="board" aria-label="Orders"></section><footer class="foot"><button class="link" id="fullscreen">Full screen</button></footer></main>
 <dialog id="orderDialog" class="modal"><form id="orderForm"><h2>New task</h2><label for="title">Task</label><input id="title" required maxlength="200" placeholder="What needs doing?"><label for="project">Project</label><input id="project" maxlength="80" placeholder="Optional"><label for="due">Due date</label><input id="due" type="date"><label for="items">Actions (one per line)</label><textarea id="items" maxlength="2000" placeholder="Optional details"></textarea><div class="actions"><button type="button" class="outline" data-close="orderDialog">Cancel</button><button class="new" type="submit">Add task</button></div></form></dialog>
 <dialog id="settingsDialog" class="modal"><form id="settingsForm"><h2>Settings</h2><p>Use the local board or connect a private Notion bridge. No Notion credentials belong on GitHub Pages.</p><label for="endpoint">Notion bridge URL</label><input id="endpoint" type="url" placeholder="https://your-bridge.workers.dev"><label for="key">Bridge access key</label><input id="key" type="password" autocomplete="off" placeholder="Access key, not your Notion token"><div class="smallrow"><input id="remember" type="checkbox" checked><label for="remember">Remember connection on this device</label></div><p>Only use this on a trusted device. The bridge key is saved in this browser and can be accessed by other pages on the same website origin.</p><div class="smallrow"><input id="sound" type="checkbox"><label for="sound">Play a subtle sound for new orders</label></div><p>When connected, the board refreshes every 60 seconds while the board is visible. Local orders stay separate.</p><div class="actions"><button type="button" class="outline" id="disconnect">Use local board</button><button type="submit" class="new">Save &amp; connect</button></div><div class="notice" id="settingsError" hidden></div></form></dialog>
@@ -21,7 +41,7 @@ function dailyNumbers(all){const store=load(NUM,{}),key=scope();let state=store[
 function moveOrder(from,to){if(from===to)return;const all=data(),list=ordered(all.filter(isOpen),all).map(t=>t.id),i=list.indexOf(from),j=list.indexOf(to);if(i<0||j<0)return;list.splice(i,1);list.splice(j,0,from);const store=load(ORDER,{});store[scope()]=list.concat((store[scope()]||[]).filter(id=>!list.includes(id)));save(ORDER,store);render();const handle=[...$('board').children].find(x=>x.dataset.id===from)?.querySelector('.draghandle');handle?.focus({preventScroll:true})}
 function dragHandle(card,t){const h=btn('draghandle','⠿',()=>{});h.title='Drag to reorder; use arrow keys to move';h.setAttribute('aria-label','Reorder '+t.title);h.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();const cards=[...$('board').querySelectorAll('.ticket')],i=cards.indexOf(card);const colCount=cards.filter(x=>Math.abs(x.offsetTop-cards[0].offsetTop)<3).length||1;const delta=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:e.key==='ArrowUp'?-colCount:colCount;const target=cards[i+delta];if(target)moveOrder(t.id,target.dataset.id)};h.onpointerdown=e=>{if(e.button!==0||dragging)return;e.preventDefault();h.focus({preventScroll:true});h.setPointerCapture(e.pointerId);const rect=card.getBoundingClientRect(),ghost=card.cloneNode(true);ghost.classList.add('drag-preview');ghost.removeAttribute('data-id');ghost.setAttribute('aria-hidden','true');ghost.inert=true;Object.assign(ghost.style,{width:rect.width+'px',height:rect.height+'px',left:rect.left+'px',top:rect.top+'px'});document.body.append(ghost);dragging={id:t.id,target:null,pointer:e.pointerId,ghost,offsetX:e.clientX-rect.left,offsetY:e.clientY-rect.top};card.classList.add('dragging')};h.onpointermove=e=>{if(dragging?.pointer!==e.pointerId)return;dragging.ghost.style.left=(e.clientX-dragging.offsetX)+'px';dragging.ghost.style.top=(e.clientY-dragging.offsetY)+'px';const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.ticket');document.querySelectorAll('.drop-target').forEach(x=>x.classList.remove('drop-target'));dragging.target=target&&target!==card?target.dataset.id:null;if(dragging.target)target.classList.add('drop-target')};const finish=(e,commit)=>{if(dragging?.pointer!==e.pointerId)return;const target=dragging.target;dragging.ghost.remove();dragging=null;card.classList.remove('dragging');document.querySelectorAll('.drop-target').forEach(x=>x.classList.remove('drop-target'));if(commit&&target)moveOrder(t.id,target);else render()};h.onpointerup=e=>finish(e,true);h.onpointercancel=e=>finish(e,false);h.onlostpointercapture=e=>finish(e,false);return h}
 const renderedCards=new WeakMap();let renderedScope=null,renderedView=null;
-function render(){if(dragging)return;const all=data(),numbers=dailyNumbers(all);$('dateLabel').textContent=new Date().toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'});$('connection').textContent=mode()?(fastMode()&&writes.size?'● SAVING '+writes.size:connected?'● NOTION CONNECTED':'○ NOTION OFFLINE'):'● LOCAL WORKSPACE';$('add').hidden=mode();document.querySelectorAll('.tab').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.setAttribute('aria-pressed',String(b.dataset.view===view))});const board=$('board'),sameView=renderedScope===scope()&&renderedView===view,previous=new Map(sameView?[...board.children].filter(x=>x.dataset.id).map(x=>[x.dataset.id,x]):[]);renderedScope=scope();renderedView=view;let list=all.filter(t=>view==='open'?isOpen(t):view==='waiting'?t.status==='Waiting':t.status==='Done');list=view==='done'?list.sort((a,b)=>String(b.completedAt).localeCompare(String(a.completedAt))):ordered(list,all);if(!list.length){if(sameView&&board.children.length===1&&board.firstElementChild.classList.contains('empty'))return;const e=el('div','empty');e.append(el('h2','',view==='open'?'No open tasks':view==='waiting'?'No waiting tasks':'No completed tasks'));board.replaceChildren(e);return}const next=[];for(const t of list){const old=previous.get(t.id),signature=JSON.stringify([numbers[t.id],dueLabel(t),t]),record=old&&renderedCards.get(old);if(record?.task===t&&record.signature===signature){next.push(old);continue}const card=el('article','ticket');card.dataset.id=t.id;if(old)card.style.animation='none';renderedCards.set(card,{task:t,signature});const head=el('div','ticket-head');const left=el('div');if(view==='open')left.append(dragHandle(card,t));const numberLabel=numbers[t.id]?String(numbers[t.id]).padStart(2,'0'):'';const hasNotionUrl=t.url&&/^https:\/\/([a-z0-9-]+\.)?notion\.(so|com)\//i.test(t.url);const number=el(hasNotionUrl?'a':'div',hasNotionUrl?'number number-link':'number',numberLabel);if(hasNotionUrl){number.href=t.url;number.target='_blank';number.rel='noopener noreferrer';number.title='Open in Notion';number.setAttribute('aria-label','Open order '+numberLabel+' in Notion')}left.append(number);head.append(left,el('div','micro',dueLabel(t)));card.append(head,el('div','rule'));const info=el('div','taskinfo');if(t.project)info.append(el('div','micro',t.project));info.append(el('h2','',t.title));card.append(info);if(t.description)card.append(el('p','description',t.description));if(t.items?.length){const details=el('ul','details');for(const item of t.items)details.append(el('li','',item.text));card.append(details)}const bottom=el('div','ticket-bottom');bottom.append(el('div','rule'));if(t.status==='Done')bottom.append(btn('complete','Reopen  ↗',()=>change(t,'To Do')));else{const controls=el('div','complete-actions');controls.append(t.status==='Waiting'?btn('complete','Reopen  ↗',()=>change(t,'To Do')):btn('complete','Complete  →',()=>change(t,'Done')));const skip=btn('complete tomorrow','',()=>deferTomorrow(t));skip.title='Move to tomorrow';skip.setAttribute('aria-label','Move task to tomorrow');skip.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v4m8-4v4M3 10h18M19 13V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8M14 18h8m-3-3 3 3-3 3"/></svg>';controls.append(skip);bottom.append(controls)}const actions=el('div','ticket-meta');if(isOpen(t))actions.append(btn('quiet','Wait',()=>change(t,'Waiting')));const del=btn('quiet delete','Delete',()=>{if(confirm('Remove this task from the board?'))change(t,'Cancelled')});actions.append(del);bottom.append(actions);card.append(bottom);next.push(card)}const keep=new Set(next);for(const child of [...board.children])if(!keep.has(child))child.remove();for(let i=0;i<next.length;i++)if(board.children[i]!==next[i])board.insertBefore(next[i],board.children[i]||null)}
+function render(){if(dragging)return;const all=data(),numbers=dailyNumbers(all);$('dateLabel').textContent=new Date().toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'});$('connection').textContent=mode()?(fastMode()&&writes.size?'● SAVING '+writes.size:connected?'● NOTION CONNECTED':'○ NOTION OFFLINE'):'● LOCAL WORKSPACE';$('add').hidden=mode();document.querySelectorAll('.tab').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.setAttribute('aria-pressed',String(b.dataset.view===view))});const board=$('board'),sameView=renderedScope===scope()&&renderedView===view,previous=new Map(sameView?[...board.children].filter(x=>x.dataset.id).map(x=>[x.dataset.id,x]):[]);renderedScope=scope();renderedView=view;if(radar.draw(board))return;let list=all.filter(t=>view==='open'?isOpen(t):view==='waiting'?t.status==='Waiting':t.status==='Done');list=view==='done'?list.sort((a,b)=>String(b.completedAt).localeCompare(String(a.completedAt))):ordered(list,all);if(!list.length){if(sameView&&board.children.length===1&&board.firstElementChild.classList.contains('empty'))return;const e=el('div','empty');e.append(el('h2','',view==='open'?'No open tasks':view==='waiting'?'No waiting tasks':'No completed tasks'));board.replaceChildren(e);return}const next=[];for(const t of list){const old=previous.get(t.id),signature=JSON.stringify([numbers[t.id],dueLabel(t),t]),record=old&&renderedCards.get(old);if(record?.task===t&&record.signature===signature){next.push(old);continue}const card=el('article','ticket');card.dataset.id=t.id;if(old)card.style.animation='none';renderedCards.set(card,{task:t,signature});const head=el('div','ticket-head');const left=el('div');if(view==='open')left.append(dragHandle(card,t));const numberLabel=numbers[t.id]?String(numbers[t.id]).padStart(2,'0'):'';const hasNotionUrl=t.url&&/^https:\/\/([a-z0-9-]+\.)?notion\.(so|com)\//i.test(t.url);const number=el(hasNotionUrl?'a':'div',hasNotionUrl?'number number-link':'number',numberLabel);if(hasNotionUrl){number.href=t.url;number.target='_blank';number.rel='noopener noreferrer';number.title='Open in Notion';number.setAttribute('aria-label','Open order '+numberLabel+' in Notion')}left.append(number);head.append(left,el('div','micro',dueLabel(t)));card.append(head,el('div','rule'));const info=el('div','taskinfo');if(t.project)info.append(el('div','micro',t.project));info.append(el('h2','',t.title));card.append(info);if(t.description)card.append(el('p','description',t.description));if(t.items?.length){const details=el('ul','details');for(const item of t.items)details.append(el('li','',item.text));card.append(details)}const bottom=el('div','ticket-bottom');bottom.append(el('div','rule'));if(t.status==='Done')bottom.append(btn('complete','Reopen  ↗',()=>change(t,'To Do')));else{const controls=el('div','complete-actions');controls.append(t.status==='Waiting'?btn('complete','Reopen  ↗',()=>change(t,'To Do')):btn('complete','Complete  →',()=>radar.complete(t)));const skip=btn('complete tomorrow','',()=>deferTomorrow(t));skip.title='Move to tomorrow';skip.setAttribute('aria-label','Move task to tomorrow');skip.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v4m8-4v4M3 10h18M19 13V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8M14 18h8m-3-3 3 3-3 3"/></svg>';controls.append(skip);bottom.append(controls)}const actions=el('div','ticket-meta');if(isOpen(t))actions.append(btn('quiet','Wait',()=>change(t,'Waiting')));const del=btn('quiet delete','Delete',()=>{if(confirm('Remove this task from the board?'))change(t,'Cancelled')});actions.append(del);bottom.append(actions);card.append(bottom);next.push(card)}const keep=new Set(next);for(const child of [...board.children])if(!keep.has(child))child.remove();for(let i=0;i<next.length;i++)if(board.children[i]!==next[i])board.insertBefore(next[i],board.children[i]||null)}
 function persist(){save(STORE,local)}function applyStatus(t,status){const prev=t.status;t.status=status;if(status==='Done')t.completedAt=dateKey()+'T'+new Date().toTimeString().slice(0,8);else delete t.completedAt;return prev}async function api(path,method='GET',body){const r=await fetch(prefs.endpoint.replace(/\/$/,'')+path,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store'});if(!r.ok){let m;try{m=(await r.json()).error}catch{}throw new Error(m||`Bridge returned ${r.status}`)}return r.json()}async function syncLegacy(initial=false){if(!mode()||pending)return;pending=true;try{const r=await api('/tasks');if(!Array.isArray(r.tasks))throw new Error('Invalid task response');const old=new Set(live.map(t=>t.id));if(connected&&r.tasks.some(t=>!old.has(t.id)))ping();const existing=new Map(live.map(t=>[t.id,t]));live=r.tasks.map(t=>{const old=existing.get(t.id);return old&&JSON.stringify(old)===JSON.stringify(t)?old:t});connected=true;showNotice();render();return true}catch(e){connected=false;showNotice('Notion unavailable. '+e.message);render();if(initial)throw e;return false}finally{pending=false}}async function changeLegacy(t,status){if(t.status===status||pending)return;const previous=t.status;const card=[...$('board').children].find(x=>x.dataset.id===t.id);try{if(mode()){pending=true;await api('/tasks/'+encodeURIComponent(t.id),'PATCH',{status});applyStatus(t,status);if(status==='Done'){live=live.filter(x=>x.id!==t.id);liveServed=liveServed.filter(x=>x.id!==t.id).concat(t)}else{liveServed=liveServed.filter(x=>x.id!==t.id);if(status==='Cancelled')live=live.filter(x=>x.id!==t.id);else if(!live.some(x=>x.id===t.id))live.push(t)}}else{applyStatus(t,status);persist()}if(status==='Done'&&card&&!matchMedia('(prefers-reduced-motion: reduce)').matches){card.classList.add('leaving');await new Promise(resolve=>{let timer;const finish=()=>{clearTimeout(timer);card.removeEventListener('animationend',onEnd);resolve()};const onEnd=e=>{if(e.target===card&&e.animationName==='scrunch-ticket'&&!e.pseudoElement)finish()};card.addEventListener('animationend',onEnd);timer=setTimeout(finish,540)})}render();toast(status==='Done'?'Task completed.':status==='Waiting'?'Task waiting.':status==='Cancelled'?'Task removed.':'Task reopened.',()=>change(t,previous))}catch(e){toast('Could not update: '+e.message)}finally{pending=false;if(mode())sync()}}async function deferTomorrowLegacy(t){if(pending||(!isOpen(t)&&t.status!=='Waiting'))return;try{pending=true;let due;if(mode()){const r=await api('/tasks/'+encodeURIComponent(t.id),'PATCH',{defer:'tomorrow'});if(!/^\d{4}-\d{2}-\d{2}$/.test(r.due||''))throw new Error('Unexpected bridge response');due=r.due;live=live.filter(x=>x.id!==t.id)}else{const next=new Date();next.setDate(next.getDate()+1);due=dateKey(next);t.deferredUntil=due;t.due=due;persist()}render();toast('Moved to tomorrow.')}catch(e){toast('Could not move task: '+e.message)}finally{pending=false;if(mode())sync()}}async function toggleCheckLegacy(t,item,checked,input){if(pending){input.checked=item.checked;return}try{if(mode()){pending=true;await api('/tasks/'+encodeURIComponent(t.id),'PATCH',{itemId:item.id,checked})}item.checked=checked;if(!mode())persist();render()}catch(e){input.checked=item.checked;toast('Could not update: '+e.message)}finally{pending=false}}
 /* Responsive mode for the Vercel desktop bridge. No persistent task cache. */
 const fastMode=()=>mode()&&prefs.endpoint.replace(/\/$/,'')==='https://orderly-bridge.vercel.app';
@@ -49,7 +69,7 @@ async function syncFast(initial=false){
     if(connected&&r.tasks.some(t=>!old.has(t.id)))ping();
     const existing=new Map(live.map(t=>[t.id,t]));
     live=r.tasks.map(t=>{const old=existing.get(t.id);return old&&JSON.stringify(old)===JSON.stringify(t)?old:t});
-    connected=true;showNotice();render();return true;
+    connected=true;showNotice();render();radar.scan();return true;
   }catch(e){
     if(!current()){refreshQueued=true;return false}
     connected=false;showNotice('Notion unavailable. '+e.message);render();
@@ -106,6 +126,7 @@ async function changeFast(t,status){
   optimisticStatus(t,status);render();
   try{
     await queueWrite(()=>api('/tasks/'+encodeURIComponent(t.id),'PATCH',{status}));
+    if(status==='Cancelled')radar.removed(t);
     toast(status==='Done'?'Task completed.':status==='Waiting'?'Task waiting.':status==='Cancelled'?'Task removed.':'Task reopened.',()=>change(t,previous.status));
   }catch(e){
     stopAnimation();restore(t,previous);render();toast('Could not update; order restored. '+e.message);
@@ -129,5 +150,291 @@ async function checkFast(t,item,checked,input){
   finally{endWrite(t)}
 }
 
-function ping(){if(!prefs.sound)return;try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.value=660;g.gain.setValueAtTime(.05,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.17);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.18);o.onended=()=>a.close()}catch{}}document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;render()});document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());$('add').onclick=()=>{$('orderForm').reset();$('due').value=dateKey();$('orderDialog').showModal();$('title').focus()};$('orderForm').onsubmit=e=>{e.preventDefault();if(!$('title').value.trim())return;const no=0;local.push({id:uid(),no,title:$('title').value.trim(),project:$('project').value.trim(),due:$('due').value,items:$('items').value.split('\n').map(x=>x.trim()).filter(Boolean).map(text=>({id:uid(),text,checked:false})),status:'To Do',created:new Date().toISOString()});persist();$('orderDialog').close();view='open';ping();render();toast('Task added.')};$('settings').onclick=()=>{$('endpoint').value=prefs.endpoint||'';$('key').value=token;$('remember').checked=prefs.remember!==false;$('sound').checked=!!prefs.sound;$('settingsError').hidden=true;$('settingsDialog').showModal()};$('settingsForm').onsubmit=async e=>{e.preventDefault();if(pending||refreshing||writes.size){$('settingsError').hidden=false;$('settingsError').textContent='An update is running. Try again when it finishes.';return}const url=$('endpoint').value.trim(),key=$('key').value.trim();prefs.sound=$('sound').checked;if(!url&&!key){save(PREF,prefs);$('settingsDialog').close();return}if(!url.startsWith('https://')||!key){$('settingsError').hidden=false;$('settingsError').textContent='Enter an HTTPS bridge URL and access key.';return}const old={...prefs},oldToken=token;prefs.endpoint=url;prefs.remember=$('remember').checked;token=key;try{if(!await sync(true))throw new Error('Refresh already running. Try again.');save(PREF,prefs);const saved=storeKey(token,prefs.remember);$('settingsDialog').close();view='open';render();if(!saved)toast('Connected, but browser storage is unavailable. This connection may not be remembered.')}catch(e){prefs=old;token=oldToken;connected=false;$('settingsError').hidden=false;$('settingsError').textContent=e.message;showNotice();render()}};$('disconnect').onclick=()=>{if(pending||refreshing||writes.size){$('settingsError').hidden=false;$('settingsError').textContent='An update is running. Try again when it finishes.';return}prefs={endpoint:'',sound:$('sound').checked};token='';live=[];liveServed=[];connected=false;save(PREF,prefs);clearKey();showNotice();$('settingsDialog').close();render()};$('refresh').onclick=()=>mode()?sync():render();$('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('Use Add to Home Screen on this device.')}catch{toast('Full screen is not available here.')}};render();if(mode())sync();setInterval(()=>{if(!document.hidden){mode()?sync():render()}},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){mode()?sync():render()}});window.addEventListener('storage',e=>{if(e.key===STORE&&!mode()){local=load(STORE,[]);render()}});
+function ping(){if(!prefs.sound)return;try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.value=660;g.gain.setValueAtTime(.05,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.17);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.18);o.onended=()=>a.close()}catch{}}function setupRadar(){
+  const tab=el('button','tab','Radar')
+  tab.dataset.view='radar'
+  document.querySelector('.tabs').append(tab)
+  const dialog=el('dialog','modal')
+  document.body.append(dialog)
+  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+  let currentScope='', state, busy=false, message='', lastScan=0, history=false, search=''
+  const storageKey=()=> 'orderly.radar.1.'+scope()
+  const radarAPI=body=>api('/api/radar','POST',body)
+  function prepare(){
+    if(currentScope===scope())return
+    currentScope=scope()
+    state=load(storageKey(),{entries:{},meetings:{},orders:[]})
+    lastScan=0
+    message=''
+    history=false
+    search=''
+    dialog.close()
+  }
+  function commit(){
+    try{localStorage.setItem(storageKey(),JSON.stringify(state))}
+    catch{message='Could not save Radar on this device.'}
+  }
+  function refreshBoard(){
+    if(!dragging)render()
+  }
+  function reconcile(){
+    for(const item of Object.values(state.entries)){
+      const match=state.orders.find(order=>order.radarId===item.id && order.status!=='Cancelled')
+      if(match){
+        item.order=match.id
+        item.decision='Created'
+      }
+      const linked=state.orders.find(order=>order.id===item.order)
+      if((linked?.status==='Cancelled'||(linked?.status==='Done'&&item.decision==='Linked')) && item.decision!=='Done'){
+        item.order=null
+        item.decision=''
+      }
+    }
+  }
+  async function scan(force=false){
+    prepare()
+    if(!fastMode()||busy||document.hidden||(!force&&Date.now()-lastScan<300000))return
+    const session=state
+    const active=()=>state===session && fastMode()
+    busy=true
+    lastScan=Date.now()
+    message=''
+    const started=new Date(Date.now()-60000).toISOString()
+    try{
+      const result=await radarAPI({action:'index',since:state.since})
+      if(!active())return
+      state.orders=result.orders
+      reconcile()
+      for(const page of result.meetings){
+        if(state.meetings[page.id]?.edited!==page.edited)state.meetings[page.id]={...page,queued:true}
+      }
+      state.since=started
+      commit()
+      const queue=Object.values(state.meetings).filter(page=>page.queued).sort((a,b)=>b.created.localeCompare(a.created))
+      let failures=0
+      for(const page of queue){
+        if(!active())return
+        await pause(550)
+        if(!active())return
+        let response
+        try{
+          response=await radarAPI({action:'summary',pageId:page.id})
+        }catch(error){
+          if(!active())return
+          message='Some meetings could not be checked. '+error.message
+          if(++failures>=3)break
+          continue
+        }
+        if(!active())return
+        const previous=Object.values(state.entries).filter(item=>item.pageId===page.id)
+        for(const item of previous){
+          if(response.found&&!response.pending&&!response.items.some(row=>row.id===item.id))item.retired=true
+        }
+        for(const row of response.items){
+          const same=state.entries[row.id]||previous.find(item=>item.title===row.title)
+          if(same && same.id!==row.id)delete state.entries[same.id]
+          state.entries[row.id]={...same,...row,retired:false,pageId:page.id,name:page.name,
+            url:page.url,created:page.created,seen:same?.seen||view==='radar'}
+        }
+        page.queued=response.pending && Date.now()-Date.parse(page.created)<86400000
+        reconcile()
+        commit()
+        if(view!=='radar'||!search)refreshBoard()
+      }
+    }catch(error){
+      if(active())message=error.message
+    }finally{
+      busy=false
+      if(active())refreshBoard()
+    }
+  }
+  const words=value=>new Set(value.toLowerCase().match(/[\p{L}\d]{3,}/gu)?.filter(word=>!['the','with','and','for','from','this','that','send','review','update','discuss'].includes(word))||[])
+  function bestMatch(item){
+    const terms=words(item.title)
+    let best=null,score=0
+    for(const order of state.orders){
+      if(order.status==='Cancelled')continue
+      const other=words(order.title)
+      const common=[...other].filter(word=>terms.has(word)).length
+      const similarity=2*common/(terms.size+other.size||1)
+      if(similarity>score&&(common>=2||common===1&&other.size===1&&order.title.length>=5)){
+        best=order
+        score=similarity
+      }
+    }
+    return best
+  }
+  function decide(item,decision,order){
+    item.decision=decision
+    item.order=order?.id
+    item.seen=true
+    commit()
+    dialog.close()
+    refreshBoard()
+  }
+  function form(heading,item,submitLabel){
+    const form=el('form')
+    const buttons=el('div','actions')
+    buttons.append(btn('outline','Cancel',()=>dialog.close()),el('button','new',submitLabel))
+    form.append(el('h2','',heading),el('p','radar-source',item.name))
+    dialog.replaceChildren(form)
+    return {form,buttons}
+  }
+  function link(item,match){
+    const {form:panel,buttons}=form('Link to order',item,'Link order')
+    const options=el('select','radar-select')
+    options.required=true
+    options.setAttribute('aria-label','Order')
+    options.add(new Option('Select an order',''))
+    for(const order of state.orders){
+      if(order.status!=='Cancelled')options.add(new Option(order.title+' · '+order.status,order.id,false,match?.id===order.id))
+    }
+    panel.append(el('p','radar-title',item.title),options,buttons)
+    panel.onsubmit=event=>{
+      event.preventDefault()
+      const order=state.orders.find(row=>row.id===options.value)
+      if(order)decide(item,order.status==='Done'?'Done':'Linked',order)
+    }
+    dialog.showModal()
+  }
+  function create(item,after){
+    const {form:panel,buttons}=form('Create task',item,'Create in Notion')
+    const title=el('textarea')
+    title.required=true
+    title.maxLength=2000
+    title.value=item.title
+    title.id='radarTitle'
+    const due=el('input')
+    due.type='date'
+    due.required=true
+    due.value=item.due||dateKey()
+    due.id='radarDate'
+    const label=el('label','','Task')
+    label.htmlFor=title.id
+    const dateLabel=el('label','','Due date')
+    dateLabel.htmlFor=due.id
+    const error=el('p','radar-error')
+    error.setAttribute('role','alert')
+    panel.append(label,title,dateLabel,due,error,buttons)
+    dialog.showModal()
+    const session=state
+    panel.onsubmit=async event=>{
+      event.preventDefault()
+      if(!title.value.trim()||buttons.lastChild.disabled||session!==state)return
+      for(const button of buttons.children)button.disabled=true
+      dialog.oncancel=event=>event.preventDefault()
+      error.textContent=''
+      try{
+        const order=await radarAPI({action:'create',id:item.id,pageId:item.pageId,title:title.value.trim(),due:due.value})
+        if(state!==session)return
+        state.orders=state.orders.filter(row=>row.id!==order.id).concat(order)
+        decide(item,'Created',order)
+        toast('Saved in Notion')
+        if(after)after()
+        scheduleRefresh()
+      }catch(problem){
+        error.textContent=problem.message
+      }finally{
+        dialog.oncancel=null
+        for(const button of buttons.children)button.disabled=false
+      }
+    }
+  }
+  function complete(order){
+    const item=Object.values(state.entries).find(entry=>entry.order===order.id&&entry.decision==='Linked'&&!entry.retired)
+    if(!item)return change(order,'Done')
+    const {form:panel,buttons}=form('Also completed?',item,'Done')
+    panel.append(el('p','radar-title',item.title),buttons)
+    buttons.prepend(btn('outline','Create task',()=>{dialog.close();create(item,()=>complete(order))}))
+    panel.onsubmit=event=>{event.preventDefault();decide(item,'Done',order);complete(order)}
+    dialog.showModal()
+  }
+  function draw(board){
+    prepare()
+    const entries=Object.values(state.entries)
+    const pending=entries.filter(item=>!item.decision&&!item.retired)
+    tab.textContent='Radar'+(pending.length?' ('+pending.length+')':'')
+    tab.classList.toggle('radar-new',pending.some(item=>!item.seen)&&view!=='radar')
+    board.classList.toggle('radar-list',view==='radar')
+    if(view!=='radar')return false
+    if(history && board.querySelector('.radar-search:focus'))return true
+    board.replaceChildren()
+    if(!fastMode()){
+      board.append(el('p','radar-source','Connect Orderly to the Vercel bridge in Settings to load meeting actions.'))
+      return true
+    }
+    if(pending.some(item=>!item.seen)){
+      pending.forEach(item=>item.seen=true)
+      commit()
+    }
+    const bar=el('div','radar-bar')
+    bar.append(el('span','radar-source',busy?'Checking meetings…':history?'History':pending.length+' to review'),
+      btn('quiet',history?'Back':'History',()=>{history=!history;search='';refreshBoard()}))
+    board.append(bar)
+    if(message)board.append(el('p','radar-error',message),btn('quiet','Retry',()=>scan(true)))
+    if(history){
+      const field=el('input','radar-search')
+      field.type='search'
+      field.placeholder='Search history'
+      field.value=search
+      field.oninput=()=>{
+        search=field.value
+        for(const row of board.querySelectorAll('.radar-row'))row.hidden=!row.textContent.toLowerCase().includes(search.toLowerCase())
+      }
+      board.append(field)
+    }
+    const rows=history?entries.filter(item=>item.decision):pending
+    const overdue=item=>!!item.due&&item.due<dateKey()
+    rows.sort((a,b)=>Number(overdue(b))-Number(overdue(a))||b.created.localeCompare(a.created))
+    if(!rows.length&&!busy&&!message)board.append(el('p','radar-source',history?'No history':'No pending commitments'))
+    for(const item of rows){
+      const row=el('article','radar-row')
+      const match=bestMatch(item)
+      const status=history?item.decision:overdue(item)?'Overdue':match?'Possible match':'New'
+      const meta=el('div','radar-bar')
+      const meetingDate=new Date(item.created).toLocaleDateString('en-AU',{day:'numeric',month:'short'})
+      const source=el('a','radar-source',item.name+' · '+meetingDate+' ↗')
+      source.href=item.url
+      source.target='_blank'
+      source.rel='noopener noreferrer'
+      meta.append(el('span','radar-state',status),source)
+      row.dataset.status=status
+      row.append(meta,el('h2','',item.title))
+      if(item.due)row.append(el('p','radar-source','Due '+item.due))
+      const controls=el('div','radar-controls')
+      if(history){
+        const order=state.orders.find(order=>order.id===item.order)
+        if(order)row.append(el('p','radar-source',order.title+' · '+order.status))
+        if(['Dismissed','Linked'].includes(item.decision))controls.append(btn('quiet','Restore',()=>decide(item,'')))
+      }else{
+        if(match)row.append(el('p','radar-source','Possible match · '+match.title+' · '+match.status))
+        controls.append(btn('new','Create task',()=>create(item)),btn('quiet','Link to order',()=>link(item,match)),btn('quiet','Dismiss',()=>decide(item,'Dismissed')))
+      }
+      row.append(controls)
+      if(history&&search)row.hidden=!row.textContent.toLowerCase().includes(search.toLowerCase())
+      board.append(row)
+    }
+    return true
+  }
+  window.addEventListener('storage',event=>{
+    if(event.key===storageKey()&&!busy){currentScope='';refreshBoard()}
+  })
+  $('refresh').addEventListener('click',()=>scan(true))
+  tab.addEventListener('click',()=>scan())
+  document.addEventListener('visibilitychange',()=>scan())
+  setInterval(()=>scan(),60000)
+  function removed(order){
+    for(const entry of Object.values(state.entries)){
+      if(entry.order===order.id&&entry.decision!=='Done'){
+        entry.order=null
+        entry.decision=''
+      }
+    }
+    commit()
+  }
+  return {draw,complete,scan,removed}
+}
+
+const radar=setupRadar();document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;render()});document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());$('add').onclick=()=>{$('orderForm').reset();$('due').value=dateKey();$('orderDialog').showModal();$('title').focus()};$('orderForm').onsubmit=e=>{e.preventDefault();if(!$('title').value.trim())return;const no=0;local.push({id:uid(),no,title:$('title').value.trim(),project:$('project').value.trim(),due:$('due').value,items:$('items').value.split('\n').map(x=>x.trim()).filter(Boolean).map(text=>({id:uid(),text,checked:false})),status:'To Do',created:new Date().toISOString()});persist();$('orderDialog').close();view='open';ping();render();toast('Task added.')};$('settings').onclick=()=>{$('endpoint').value=prefs.endpoint||'';$('key').value=token;$('remember').checked=prefs.remember!==false;$('sound').checked=!!prefs.sound;$('settingsError').hidden=true;$('settingsDialog').showModal()};$('settingsForm').onsubmit=async e=>{e.preventDefault();if(pending||refreshing||writes.size){$('settingsError').hidden=false;$('settingsError').textContent='An update is running. Try again when it finishes.';return}const url=$('endpoint').value.trim(),key=$('key').value.trim();prefs.sound=$('sound').checked;if(!url&&!key){save(PREF,prefs);$('settingsDialog').close();return}if(!url.startsWith('https://')||!key){$('settingsError').hidden=false;$('settingsError').textContent='Enter an HTTPS bridge URL and access key.';return}const old={...prefs},oldToken=token;prefs.endpoint=url;prefs.remember=$('remember').checked;token=key;try{if(!await sync(true))throw new Error('Refresh already running. Try again.');save(PREF,prefs);const saved=storeKey(token,prefs.remember);$('settingsDialog').close();view='open';render();if(!saved)toast('Connected, but browser storage is unavailable. This connection may not be remembered.')}catch(e){prefs=old;token=oldToken;connected=false;$('settingsError').hidden=false;$('settingsError').textContent=e.message;showNotice();render()}};$('disconnect').onclick=()=>{if(pending||refreshing||writes.size){$('settingsError').hidden=false;$('settingsError').textContent='An update is running. Try again when it finishes.';return}prefs={endpoint:'',sound:$('sound').checked};token='';live=[];liveServed=[];connected=false;save(PREF,prefs);clearKey();showNotice();$('settingsDialog').close();render()};$('refresh').onclick=()=>mode()?sync():render();$('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('Use Add to Home Screen on this device.')}catch{toast('Full screen is not available here.')}};render();if(mode())sync();setInterval(()=>{if(!document.hidden){mode()?sync():render()}},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){mode()?sync():render()}});window.addEventListener('storage',e=>{if(e.key===STORE&&!mode()){local=load(STORE,[]);render()}});
 </script></body></html>
+
