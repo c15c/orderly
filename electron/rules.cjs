@@ -1,5 +1,5 @@
 const HOME = 'https://c15c.github.io/orderly/';
-const WORKER = 'https://orderly-bridge.cisco-sara.workers.dev/tasks';
+const WORKER = 'https://orderly-bridge.vercel.app/tasks';
 function parse(value) { try { return new URL(value); } catch { return null; } }
 function isBoard(value) {
   const u = parse(value);
@@ -13,6 +13,6 @@ function isNotion(value) {
 }
 function isWorker(value) {
   const u = parse(value);
-  return !!u && u.protocol === 'https:' && !u.port && /^orderly-bridge\.[a-z0-9-]+\.workers\.dev$/.test(u.hostname);
+  return !!u && u.protocol === 'https:' && !u.port && !u.username && !u.password && u.hostname === 'orderly-bridge.vercel.app';
 }
 module.exports = { HOME, WORKER, isBoard, isNotion, isWorker };

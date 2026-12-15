@@ -11,5 +11,5 @@ test('Notion links are restricted to HTTPS Notion domains',()=>{
 });
 test('diagnostics select only the task bridge host',()=>{
   assert.ok(isWorker(WORKER));
-  assert.equal(isWorker('https://orderly-bridge.x.workers.dev.evil.test/'),false);
+  for (const u of ['https://orderly-bridge.vercel.app.evil.test/','http://orderly-bridge.vercel.app/tasks','https://user@orderly-bridge.vercel.app/tasks','https://orderly-bridge.vercel.app:444/tasks','https://orderly-bridge.cisco-sara.workers.dev/tasks']) assert.equal(isWorker(u),false);
 });

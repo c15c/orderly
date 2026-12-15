@@ -6,6 +6,11 @@
   const apply = () => {
     const style = document.createElement('style');
     style.textContent = `
+      /* Reserve room for the original macOS traffic lights at every width. */
+      .shell {padding-top:36px !important;}
+      /* Leave the native traffic lights free; the rest of the strip moves the window. */
+      #orderly-window-drag {position:fixed;top:0;left:80px;right:0;height:32px;z-index:1000;-webkit-app-region:drag;app-region:drag;user-select:none;}
+      button,input,textarea,select,a,[draggable=true] {-webkit-app-region:no-drag;app-region:no-drag;}
       @media(max-width:420px) {
         .shell {padding:8px 8px 12px; min-width:0;}
         .top {gap:5px; padding-bottom:8px;}
@@ -26,6 +31,10 @@
       }
     `;
     document.head.append(style);
+    const drag = document.createElement('div');
+    drag.id = 'orderly-window-drag';
+    drag.setAttribute('aria-hidden','true');
+    document.body.prepend(drag);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply, {once:true});
   else apply();

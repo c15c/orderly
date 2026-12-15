@@ -8,7 +8,7 @@ const {HOME,WORKER,isBoard,isNotion,isWorker} = require('./rules.cjs');
 const selfTest = process.argv.includes('--self-test');
 app.setName('Orderly');
 if (selfTest) app.setPath('userData',fs.mkdtempSync(path.join(os.tmpdir(),'orderly-smoke-')));
-let win, lastNetworkError = 'No network error recorded', lastStatus = null;
+let win, boardLoad = null, lastNetworkError = 'No network error recorded', lastStatus = null;
 function preferencePath() { return path.join(app.getPath('userData'),'window-settings.json'); }
 function loadPreferences() {
   try { return {alwaysOnTop: JSON.parse(fs.readFileSync(preferencePath(),'utf8')).alwaysOnTop === true}; }
@@ -29,7 +29,7 @@ function installMenu() {
       {label:'Always on Top',type:'checkbox',id:'floating',checked:loadPreferences().alwaysOnTop,click(item) {
         if (win && !win.isDestroyed()) {win.setAlwaysOnTop(item.checked);savePreferences();}
       }},
-      {label:'Reload Orderly',accelerator:'CmdOrCtrl+R',click(){if(win&&!win.isDestroyed())win.reload();}},
+      {label:'Reload Orderly',accelerator:'CmdOrCtrl+R',click(){if(win&&!win.isDestroyed())void loadBoard(win).catch(()=>{});}},
       {label:'Connection Diagnostics',click:()=>void diagnostics()}
     ]}, {role:'windowMenu'}
   ]);
@@ -47,7 +47,7 @@ async function diagnostics() {
   await dialog.showMessageBox(win,{
     type:'info',title:'Orderly connection diagnostics',message:'Chromium connection diagnostics',
     detail:['Electron '+process.versions.electron,'Proxy: '+proxy,
-      'Worker probe: '+(probe.error || 'HTTP '+probe.status+' (401 expected)'),
+      'Vercel bridge probe: '+(probe.error || 'HTTP '+probe.status+' (401 expected)'),
       'Last transport error: '+lastNetworkError,
       'Last HTTP status: '+(lastStatus ?? 'None'),
       'No access key or task data included.'].join('\n')
@@ -64,16 +64,35 @@ async function probeWorker(window) {
     } catch(e) {return {error:e.name+': '+e.message};}
   })()`);
 }
+// Show the native window before any remote navigation. Bound every startup/retry.
+function loadBoard(window) {
+  if (boardLoad) return boardLoad;
+  const navigation = window.loadURL(HOME + '?desktop=' + encodeURIComponent(app.getVersion()), {
+    extraHeaders: 'Cache-Control: no-cache\n'
+  });
+  let timer;
+  const timeout = new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(new Error('Board navigation timed out')),20000);
+  });
+  boardLoad=Promise.race([navigation,timeout]).catch(error=>{
+    if(!window.isDestroyed()) {
+      window.webContents.stop();
+      if(!selfTest) void dialog.showMessageBox(window,{type:'warning',title:'Orderly',message:'Unable to load the board.',detail:'Use Orderly Window > Reload Orderly to try again.',buttons:['OK']});
+    }
+    throw error;
+  }).finally(()=>{clearTimeout(timer);boardLoad=null;});
+  return boardLoad;
+}
 async function createWindow() {
   const ses = session.defaultSession;
   // Default Chromium system proxy, OS trust and normal web security.
   // No proxy overrides, certificate exceptions, custom headers or fetch overrides.
   ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
   ses.setPermissionCheckHandler(()=>false);
-  ses.webRequest.onErrorOccurred({urls:['https://*.workers.dev/*']},d=>{
+  ses.webRequest.onErrorOccurred({urls:['https://orderly-bridge.vercel.app/*']},d=>{
     if (isWorker(d.url)) lastNetworkError=d.error;
   });
-  ses.webRequest.onCompleted({urls:['https://*.workers.dev/*']},d=>{
+  ses.webRequest.onCompleted({urls:['https://orderly-bridge.vercel.app/*']},d=>{
     if (isWorker(d.url)) lastStatus=d.statusCode;
   });
   nativeTheme.themeSource='dark';
@@ -97,8 +116,9 @@ async function createWindow() {
   window.webContents.setWindowOpenHandler(({url})=>{openNotion(url);return {action:'deny'};});
   window.webContents.on('will-attach-webview',event=>event.preventDefault());
   window.on('closed',()=>{if(win===window)win=null;});
-  if (!selfTest) window.once('ready-to-show',()=>window.show());
-  await window.loadURL(HOME);
+  window.show();
+  if(selfTest) assert.equal(window.isVisible(),true,'window must be visible before navigation');
+  await loadBoard(window);
   return window;
 }
 async function runSelfTest() {
@@ -113,6 +133,28 @@ async function runSelfTest() {
     "Array.from(document.querySelectorAll('style')).some(s=>s.textContent.includes('grid-template-columns:minmax(0,1fr)'))"
   );
   assert.equal(compact,true,'compact styling must load');
+  const tabs = await window.webContents.executeJavaScript(`(() => {
+    const row = document.querySelector('.tabs');
+    const radar = row?.querySelector('[data-view="radar"]');
+    const open = row?.querySelector('[data-view="open"]');
+    if (!radar || !open || !radar.getBoundingClientRect().width) return false;
+    radar.click();
+    const board = document.getElementById('board');
+    const active = radar.getAttribute('aria-pressed') === 'true' &&
+      board.classList.contains('radar-list');
+    open.click();
+    return active && open.getAttribute('aria-pressed') === 'true' &&
+      !board.classList.contains('radar-list');
+  })()`);
+  assert.ok(tabs, 'Radar and Open must switch inside the Orderly window');
+  console.log('Radar tab verified in the packaged Mac window.');
+  const drag = await window.webContents.executeJavaScript(`(() => {
+    const el = document.getElementById('orderly-window-drag');
+    if (!el) return null;
+    const r=el.getBoundingClientRect(), css=getComputedStyle(el);
+    return {left:r.left,top:r.top,height:r.height,width:r.width,region:css.getPropertyValue('app-region')||css.getPropertyValue('-webkit-app-region'),headerTop:document.querySelector('.top').getBoundingClientRect().top};
+  })()`);
+  assert.ok(drag && drag.left>=80 && drag.top===0 && drag.height===32 && drag.width>0 && drag.region==='drag' && drag.headerTop>=32,'dedicated window drag strip must not overlap controls or board: '+JSON.stringify(drag));
   assert.equal(window.isAlwaysOnTop(),false);
   window.setAlwaysOnTop(true);
   assert.equal(window.isAlwaysOnTop(),true);
@@ -120,7 +162,7 @@ async function runSelfTest() {
   const probe=await probeWorker(window);
   assert.equal(probe.status,401,JSON.stringify(probe)+'; '+lastNetworkError);
   assert.equal(probe.expected,true);
-  console.log('Packaged Electron app: renderer security, compact layout, floating window and live Worker HTTPS/CORS passed (HTTP 401 expected).');
+  console.log('Packaged Electron app: renderer security, compact layout, floating window and live Vercel bridge HTTPS/CORS passed (HTTP 401 expected).');
 }
 app.whenReady().then(async()=>{
   if(selfTest) {
@@ -130,8 +172,7 @@ app.whenReady().then(async()=>{
     return;
   }
   installMenu();
-  try {await createWindow();}
-  catch {if(win&&!win.isDestroyed()){win.show();dialog.showErrorBox('Orderly','Unable to load the board. Use Orderly Window > Reload Orderly to retry.');}}
-  app.on('activate',()=>{if(!win)void createWindow().catch(()=>{});});
+  app.on('activate',()=>{if(!win)void createWindow().catch(()=>{});else if(!win.isDestroyed())win.show();});
+  void createWindow().catch(error=>{console.error('Orderly startup:',error.message);if(!win)dialog.showErrorBox('Orderly','Unable to create the application window.');});
 });
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
