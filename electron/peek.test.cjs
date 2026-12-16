@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {geometry,contains}=require('./peek.cjs');
 test('right edge tab and centered panel respect monitor work area',()=>{
   const a={x:-1440,y:24,width:1440,height:876},g=geometry(a,{width:378,height:760});
-  assert.deepEqual(g.tab,{x:-46,y:424,width:46,height:76});
+  assert.deepEqual(g.tab,{x:-20,y:439,width:20,height:46});
   assert.deepEqual(g.panel,{x:-378,y:82,width:378,height:760});
   assert.equal(contains(g.tab,{x:-1,y:450}),true);
   assert.equal(contains(g.tab,{x:0,y:450}),false);
