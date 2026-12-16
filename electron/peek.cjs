@@ -1,12 +1,12 @@
 // Native edge tab. No credentials, storage, network calls or renderer IPC.
-const TAB_W=46,TAB_H=76;
+const TAB_W=20,TAB_H=46;
 function geometry(area,size){
   const width=Math.min(size.width,area.width),height=Math.min(size.height,area.height);
   return {panel:{x:area.x+area.width-width,y:area.y+Math.round((area.height-height)/2),width,height},
     tab:{x:area.x+area.width-TAB_W,y:area.y+Math.round((area.height-TAB_H)/2),width:TAB_W,height:TAB_H}};
 }
 const contains=(r,p)=>p.x>=r.x&&p.x<r.x+r.width&&p.y>=r.y&&p.y<r.y+r.height;
-const TAB_HTML='<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#151515;color:#fafaf7;font:600 15px -apple-system,BlinkMacSystemFont,sans-serif;user-select:none}body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:1px solid #555;border-right:0;border-radius:10px 0 0 10px}#count{font-size:19px;font-variant-numeric:tabular-nums}#arrow{font-size:19px;line-height:16px;color:#aaa}#label{font-size:8px;letter-spacing:.5px;color:#bbb}</style></head><body><span id="arrow" aria-hidden="true">‹</span><span id="count">…</span><span id="label">OPEN</span></body></html>';
+const TAB_HTML="<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\"><style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;color:#fafafa;font:600 11px -apple-system,BlinkMacSystemFont,sans-serif;user-select:none}body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid rgba(255,255,255,.25);border-right:0;border-radius:10px 0 0 10px;background:linear-gradient(100deg,rgba(90,93,99,.94),rgba(47,49,54,.94))}#count{font-size:11px;font-weight:650;font-variant-numeric:tabular-nums;line-height:13px;letter-spacing:-.4px;text-align:center;max-width:19px}#count.compact{font-size:8px;letter-spacing:-.5px}#arrow{width:6px;height:6px;border-left:1.5px solid rgba(255,255,255,.85);border-bottom:1.5px solid rgba(255,255,255,.85);transform:rotate(45deg);margin-left:2px}</style></head><body><span id=\"count\" aria-label=\"Outstanding orders\">…</span><span id=\"arrow\" aria-hidden=\"true\"></span></body></html>";
 async function readBoardState(window){
   if(window.isDestroyed())return null;
   try{
@@ -25,10 +25,10 @@ function createPeek(window,{BrowserWindow,screen,isBoard,autoPoll=true,animate=t
   const layout=()=>geometry(currentDisplay().workArea,size);
   function updateLabel(){
     if(!tab||tab.isDestroyed())return;
-    const label=lastCount===null?'…':lastCount>999?'999+':String(lastCount);
+    const label=lastCount===null?'…':lastCount>99?'99+':String(lastCount);
     if(label===lastLabel)return;
     lastLabel=label;
-    void tab.webContents.executeJavaScript('document.getElementById("count").textContent='+JSON.stringify(label)).catch(()=>{lastLabel=''});
+    void tab.webContents.executeJavaScript(`(() => {const el=document.getElementById('count');el.textContent=${JSON.stringify(label)};el.classList.toggle('compact',${label.length>2});el.setAttribute('aria-label',${JSON.stringify(lastCount===null?'Outstanding order count unavailable':lastCount+' outstanding orders')})})()`).catch(()=>{lastLabel=''});
   }
   async function refresh(){
     if(reading||phase==='off'||window.isDestroyed()||!isBoard(window.webContents.getURL()))return;
@@ -47,7 +47,7 @@ function createPeek(window,{BrowserWindow,screen,isBoard,autoPoll=true,animate=t
     size={width:original.bounds.width,height:original.bounds.height};
     const bounds=layout().tab;
     tab=new BrowserWindow({...bounds,show:false,frame:false,resizable:false,movable:false,focusable:false,skipTaskbar:true,
-      alwaysOnTop:true,hasShadow:false,backgroundColor:'#151515',title:'Orderly outstanding orders',
+      alwaysOnTop:true,hasShadow:false,transparent:true,backgroundColor:'#00000000',title:'Orderly outstanding orders',
       webPreferences:{partition:'orderly-peek-tab',sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}});
     tab.webContents.on('will-navigate',e=>e.preventDefault());
     tab.webContents.setWindowOpenHandler(()=>({action:'deny'}));
@@ -62,10 +62,10 @@ function createPeek(window,{BrowserWindow,screen,isBoard,autoPoll=true,animate=t
   function move(bounds){if(!window.isDestroyed())window.setBounds(bounds,false)}
   async function slide(from,to,token){
     if(!animate){move(to);return}
-    for(let i=1;i<=5;i++){
+    for(let i=1;i<=10;i++){
       if(token!==generation||window.isDestroyed())return;
-      const k=i/5;move({...to,x:Math.round(from.x+(to.x-from.x)*k)});
-      if(i<5)await new Promise(r=>setTimeout(r,22));
+      const t=i/10,k=t*t*(3-2*t);move({...to,x:Math.round(from.x+(to.x-from.x)*k)});
+      if(i<10)await new Promise(r=>setTimeout(r,20));
     }
   }
   async function tuck(){
