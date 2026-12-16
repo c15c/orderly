@@ -1,4 +1,4 @@
-# Orderly for Mac 0.1.11 (Electron)
+# Orderly for Mac 0.1.12 (Electron)
 
 This is the Chromium-based replacement for the Tauri desktop app. It uses the original Orderly website, with diagnostics targeting the separately deployed Vercel bridge. Requests use the renderer's standard fetch with Chromium's default system proxy settings and certificate validation. No proxy or certificate exceptions are configured. The browser renderer is sandboxed and has no Node access.
 
@@ -13,3 +13,5 @@ Startup uses the original hidden title bar with a reserved header space. The win
 Drag the blank strip to the right of the native traffic lights to move the window. Task cards and buttons remain interactive.
 
 Peek Mode is optional under Orderly Window. The right-edge tab counts Open and Waiting orders (not Radar suggestions); hover to reveal, move away to tuck. An ellipsis means the board has not reported a connected count. The tab stays local and the board keeps its normal refresh active. Turning Peek off restores the previous window position and Always on Top preference.
+
+The Slide Over-inspired handle is 20 × 46 points, with a translucent graphite-style gradient, rounded exposed corners, count and chevron. Counts above 99 display as 99+. The existing native panel slides with a roughly 200 ms eased transition; its normal window controls are unchanged.
