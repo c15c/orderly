@@ -301,6 +301,13 @@ function ping(){if(!prefs.sound)return;try{const a=new (window.AudioContext||win
       }
     }
   }
+  function meetingName(value){
+    const original=String(value||'Meeting')
+    return original.replace(/\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}|\s*UTC)?\b/gi,'').replace(/\s*(?:[|·–—-]\s*)+$/u,'').replace(/^\s*(?:[|·–—-]\s*)+/u,'').replace(/\s{2,}/g,' ').trim()||'Meeting'
+  }
+  function noAction(item){
+    return /^(?:there (?:are|were) )?no (?:action(?:able)? (?:items?|commitments?)|actions?|tasks?|commitments?)(?:\s+(?:identified|assigned|required|recorded|noted))?(?:\s+(?:for|assigned to)\s+(?:Cisco(?: Sara)?|you|me))?[.!]?$/i.test(String(item?.title||'').trim())
+  }
   async function scan(force=false){
     prepare()
     if(!fastMode()||batchRunning||busy||document.hidden||(!force&&Date.now()-lastScan<300000))return
@@ -340,7 +347,7 @@ function ping(){if(!prefs.sound)return;try{const a=new (window.AudioContext||win
         for(const item of previous){
           if(response.found&&!response.pending&&!response.items.some(row=>row.id===item.id))item.retired=true
         }
-        for(const row of response.items){
+        for(const row of response.items.filter(row=>!noAction(row))){
           const same=state.entries[row.id]||previous.find(item=>item.title===row.title)
           if(same && same.id!==row.id)delete state.entries[same.id]
           state.entries[row.id]={...same,...row,retired:false,pageId:page.id,name:page.name,
@@ -388,7 +395,7 @@ function ping(){if(!prefs.sound)return;try{const a=new (window.AudioContext||win
     const form=el('form')
     const buttons=el('div','actions')
     buttons.append(btn('outline','Cancel',()=>dialog.close()),el('button','new',submitLabel))
-    form.append(el('h2','',heading),el('p','radar-source',item.name))
+    form.append(el('h2','',heading),el('p','radar-source',meetingName(item.name)))
     dialog.replaceChildren(form)
     return {form,buttons}
   }
@@ -633,7 +640,7 @@ function ping(){if(!prefs.sound)return;try{const a=new (window.AudioContext||win
       const match=bestMatch(item)
       const overdue=!!item.due&&item.due<today
       const date=new Date(item.created).toLocaleDateString('en-AU',{day:'numeric',month:'short'})
-      const haystack=[item.name,item.title,date,match?.title].join(' ').toLowerCase()
+      const haystack=[meetingName(item.name),item.title,date,match?.title].join(' ').toLowerCase()
       return {item,match,overdue,date,haystack}
     }).sort((a,b)=>Number(b.overdue)-Number(a.overdue)||b.item.created.localeCompare(a.item.created))
     let visible=[],groups=[],boxes=[]
@@ -690,10 +697,10 @@ function ping(){if(!prefs.sound)return;try{const a=new (window.AudioContext||win
         const first=group[0].item
         const heading=el('div','meeting-head')
         const items=group.map(row=>row.item)
-        const input=checkbox('Select '+first.name+' · '+group[0].date)
+        const input=checkbox('Select '+meetingName(first.name)+' · '+group[0].date)
         input.onchange=()=>toggle(items,input.checked)
         groups.push({items,input})
-        const source=el('a','',first.name)
+        const source=el('a','',meetingName(first.name))
         source.title='Open meeting in Notion'
         source.href=first.url
         source.target='_blank'
@@ -750,7 +757,7 @@ function ping(){if(!prefs.sound)return;try{const a=new (window.AudioContext||win
   function draw(board){
     prepare()
     const entries=Object.values(state.entries)
-    const pending=entries.filter(item=>!item.decision&&!item.retired)
+    const pending=entries.filter(item=>!item.decision&&!item.retired&&!noAction(item))
     tab.textContent='Radar'+(pending.length?' ('+pending.length+')':'')
     tab.classList.toggle('radar-new',pending.some(item=>!item.seen)&&view!=='radar')
     board.classList.toggle('radar-list',view==='radar')
@@ -790,7 +797,7 @@ function ping(){if(!prefs.sound)return;try{const a=new (window.AudioContext||win
       const row=el('article','radar-row')
       const meta=el('div','radar-bar')
       const meetingDate=new Date(item.created).toLocaleDateString('en-AU',{day:'numeric',month:'short'})
-      const source=el('a','radar-source',item.name+' · '+meetingDate+' ↗')
+      const source=el('a','radar-source',meetingName(item.name)+' · '+meetingDate+' ↗')
       source.href=item.url
       source.target='_blank'
       source.rel='noopener noreferrer'
