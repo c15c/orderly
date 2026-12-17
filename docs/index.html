@@ -240,6 +240,50 @@ function ping(){if(!prefs.sound)return;try{const a=new (window.AudioContext||win
     try{localStorage.setItem(storageKey(),JSON.stringify(state))}
     catch{message='Could not save Radar on this device.'}
   }
+  function exportRadar(){
+    prepare()
+    const snapshots=[]
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i)
+      if(!key?.startsWith('orderly.radar.1.'))continue
+      const data=load(key,null)
+      if(data?.entries && typeof data.entries==='object')snapshots.push({key,data})
+    }
+    if(!snapshots.length){toast('No saved Radar history found.');return}
+    const payload={format:'orderly-radar-backup-v1',exportedAt:new Date().toISOString(),activeKey:storageKey(),snapshots}
+    const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}))
+    const a=document.createElement('a')
+    a.href=url;a.download='orderly-radar-backup-'+dateKey()+'.json'
+    document.body.append(a);a.click();a.remove()
+    setTimeout(()=>URL.revokeObjectURL(url),60000)
+    toast('Radar backup requested.')
+  }
+  function importRadar(){
+    prepare()
+    if(busy||batchRunning){toast('Radar is checking meetings. Try again shortly.');return}
+    const target=storageKey()
+    const input=document.createElement('input')
+    input.type='file';input.accept='.json,application/json'
+    input.onchange=async()=>{
+      try{
+        const file=input.files?.[0];if(!file)return
+        const payload=JSON.parse(await file.text())
+        if(payload.format!=='orderly-radar-backup-v1'||!Array.isArray(payload.snapshots))throw Error('Invalid Radar backup')
+        const source=payload.snapshots.find(x=>x.key===payload.activeKey)
+        if(!source?.data?.entries||Array.isArray(source.data.entries)||typeof source.data.entries!=='object'||!Array.isArray(source.data.orders)||!source.data.meetings)throw Error('No valid active Radar history in backup')
+        if(busy||batchRunning||target!==storageKey())throw Error('Radar changed or is busy. Try again.')
+        const count=Object.values(source.data.entries).filter(x=>x?.decision).length
+        if(!confirm('Replace this installation’s Radar history with the selected backup? '+count+' reviewed commitments.'))return
+        localStorage.setItem('orderly.radar.preimport.'+Date.now(),JSON.stringify(state))
+        localStorage.setItem(target,JSON.stringify(source.data))
+        currentScope=''
+        prepare()
+        refreshBoard()
+        toast('Radar history imported.')
+      }catch(error){toast('Import failed: '+error.message)}
+    }
+    input.click()
+  }
   function refreshBoard(){
     if(!dragging)render()
   }
@@ -724,6 +768,7 @@ function ping(){if(!prefs.sound)return;try{const a=new (window.AudioContext||win
     const bar=el('div','radar-bar')
     bar.append(el('span','radar-source',busy?'Checking meetings…':history?'History':pending.length+' to review'),
       btn('quiet',history?'Back':'History',()=>{history=!history;search='';clearSelection();refreshBoard()}))
+    bar.append(btn('quiet','Export history',exportRadar),btn('quiet','Import history',importRadar))
     board.append(bar)
     if(message)board.append(el('p','radar-error',message),btn('quiet','Retry',()=>scan(true)))
     if(!history){
