@@ -67,8 +67,8 @@ async function probeWorker(window) {
 // Show the native window before any remote navigation. Bound every startup/retry.
 function loadBoard(window) {
   if (boardLoad) return boardLoad;
-  const navigation = window.loadURL(HOME + '?desktop=' + encodeURIComponent(app.getVersion()), {
-    extraHeaders: 'Cache-Control: no-cache\n'
+  const navigation = window.loadURL(HOME + '?desktop=' + encodeURIComponent(app.getVersion()) + '&fresh=' + Date.now(), {
+    extraHeaders: 'Cache-Control: no-cache, no-store, max-age=0\nPragma: no-cache\n'
   });
   let timer;
   const timeout = new Promise((_,reject)=>{
