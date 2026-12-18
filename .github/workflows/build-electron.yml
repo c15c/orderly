@@ -56,7 +56,7 @@ jobs:
           hdiutil attach "$DMG" -readonly -nobrowse -mountpoint "$MOUNT"
           APP="$MOUNT/Orderly.app"
           test -d "$APP"
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "0.1.14"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "0.1.15"
           lipo "$APP/Contents/MacOS/Orderly" -verify_arch arm64 x86_64
           codesign --verify --deep --strict "$APP"
           "$APP/Contents/MacOS/Orderly" --self-test
