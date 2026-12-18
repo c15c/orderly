@@ -28,6 +28,12 @@ jobs:
       - name: Check navigation rules and JavaScript
         working-directory: electron
         run: npm run check
+      - name: Check hosted board and bridge JavaScript
+        run: |
+          node --input-type=module -e 'import fs from "node:fs";const html=fs.readFileSync("docs/index.html","utf8");fs.writeFileSync("/tmp/orderly-board.js",html.match(/<script>([\s\S]*?)<\/script>/)[1]);'
+          node --check /tmp/orderly-board.js
+          node --check bridge/radar.mjs
+          node --input-type=module --check < api/radar.js
       - name: Build universal Mac DMG
         working-directory: electron
         run: npm run dist
@@ -42,7 +48,7 @@ jobs:
           hdiutil attach "$DMG" -readonly -nobrowse -mountpoint "$MOUNT"
           APP="$MOUNT/Orderly.app"
           test -d "$APP"
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "0.1.11"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "0.1.13"
           lipo "$APP/Contents/MacOS/Orderly" -verify_arch arm64 x86_64
           codesign --verify --deep --strict "$APP"
           "$APP/Contents/MacOS/Orderly" --self-test

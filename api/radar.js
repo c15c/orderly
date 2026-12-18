@@ -15,6 +15,11 @@ export default async function handler(req,res) {
     const radar=service(process.env)
     if(input.action==='index')return res.json(await radar.index(input.since))
     if(input.action==='summary')return res.json(await radar.summary(input.pageId))
+    if(input.action==='createManual'){
+      const slot='manual:'+input.id;
+      if(!saving.has(slot))saving.set(slot,radar.createManual(input).finally(()=>saving.delete(slot)));
+      return res.json(await saving.get(slot));
+    }
     if(input.action==='create'){
       if(!saving.has(input.id)){
         saving.set(input.id,radar.create(input).finally(()=>saving.delete(input.id)))

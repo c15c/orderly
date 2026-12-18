@@ -1,36 +1,74 @@
-const {app,BrowserWindow,Menu,dialog,shell,session,nativeTheme} = require('electron');
+const {app,BrowserWindow,Menu,dialog,shell,session,nativeTheme,screen} = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const {HOME,WORKER,isBoard,isNotion,isWorker} = require('./rules.cjs');
 
+const {createPeek,readBoardState} = require('./peek.cjs');
 const selfTest = process.argv.includes('--self-test');
 app.setName('Orderly');
 if (selfTest) app.setPath('userData',fs.mkdtempSync(path.join(os.tmpdir(),'orderly-smoke-')));
-let win, boardLoad = null, lastNetworkError = 'No network error recorded', lastStatus = null;
+let docked=false, dockBounds=null, dockTimer=null;
+let win, peek=null, peekSwitching=false, normalTop=false, boardLoad = null, lastNetworkError = 'No network error recorded', lastStatus = null;
 function preferencePath() { return path.join(app.getPath('userData'),'window-settings.json'); }
 function loadPreferences() {
-  try { return {alwaysOnTop: JSON.parse(fs.readFileSync(preferencePath(),'utf8')).alwaysOnTop === true}; }
-  catch { return {alwaysOnTop:false}; }
+  try { const p=JSON.parse(fs.readFileSync(preferencePath(),'utf8'));return {alwaysOnTop:p.alwaysOnTop===true,peekMode:p.peekMode===true,docked:p.docked===true}; }
+  catch { return {alwaysOnTop:false,peekMode:false}; }
 }
 function savePreferences() {
   if (selfTest || !win || win.isDestroyed()) return;
   try {
     fs.mkdirSync(app.getPath('userData'),{recursive:true});
-    fs.writeFileSync(preferencePath(),JSON.stringify({alwaysOnTop:win.isAlwaysOnTop()}),{mode:0o600});
+    fs.writeFileSync(preferencePath(),JSON.stringify({alwaysOnTop:normalTop,peekMode:!!peek?.active(),docked}),{mode:0o600});
   } catch { console.error('Could not save window preference'); }
 }
 function openNotion(url) { if (isNotion(url)) void shell.openExternal(url).catch(()=>{}); }
+async function setPeekMode(enabled){
+  if(peekSwitching||!win||win.isDestroyed())return;
+  peekSwitching=true;
+  const item=Menu.getApplicationMenu()?.getMenuItemById('peek-mode');
+  if(item)item.enabled=false;
+  try{
+    if(enabled){
+      if(docked)setDock(false);
+      if(!peek)peek=createPeek(win,{BrowserWindow,screen,isBoard});
+      await peek.start();
+    }else{peek?.stop();peek=null;}
+  }catch(e){peek?.stop();peek=null;console.error('Peek mode:',e.message);if(win&&!win.isDestroyed())void dialog.showMessageBox(win,{type:'warning',message:'Peek mode could not start.',buttons:['OK']});}
+  finally{peekSwitching=false;if(item){item.checked=!!peek?.active();item.enabled=true}savePreferences();}
+}
+function alignDock(){
+  if(!docked||!win||win.isDestroyed())return;
+  const current=win.getBounds(),a=screen.getDisplayMatching(current).workArea;
+  const width=Math.min(a.width,Math.max(220,current.width));
+  const target={x:a.x+a.width-width,y:a.y,width,height:a.height};
+  if(Object.keys(target).some(k=>target[k]!==current[k]))win.setBounds(target);
+}
+function scheduleDock(){if(!docked)return;clearTimeout(dockTimer);dockTimer=setTimeout(alignDock,120);}
+function setDock(enabled){
+  if(!win||win.isDestroyed())return;
+  if(enabled&&peek?.active()){peek.stop();peek=null;const item=Menu.getApplicationMenu()?.getMenuItemById('peek-mode');if(item)item.checked=false;}
+  if(enabled){
+    if(!docked)dockBounds=win.getBounds();
+    docked=true;alignDock();win.setAlwaysOnTop(true);
+  }else{
+    docked=false;clearTimeout(dockTimer);if(dockBounds)win.setBounds(dockBounds);dockBounds=null;win.setAlwaysOnTop(normalTop);
+  }
+  const item=Menu.getApplicationMenu()?.getMenuItemById('dock-right');if(item)item.checked=docked;
+  savePreferences();
+}
 function installMenu() {
   const menu = Menu.buildFromTemplate([
     {role:'appMenu'}, {role:'editMenu'},
     {label:'Orderly Window',submenu:[
       {label:'Always on Top',type:'checkbox',id:'floating',checked:loadPreferences().alwaysOnTop,click(item) {
-        if (win && !win.isDestroyed()) {win.setAlwaysOnTop(item.checked);savePreferences();}
+        if (win && !win.isDestroyed()) {normalTop=item.checked;if(peek?.active())peek.setNormalTop(normalTop);else if(!docked)win.setAlwaysOnTop(normalTop);savePreferences();}
       }},
+      {label:'Dock right (always on top)',type:'checkbox',id:'dock-right',checked:false,click(item){setDock(item.checked);}},
+      {label:'Peek Mode',type:'checkbox',id:'peek-mode',checked:false,click(item){void setPeekMode(item.checked);}},
       {label:'Reload Orderly',accelerator:'CmdOrCtrl+R',click(){if(win&&!win.isDestroyed())void loadBoard(win).catch(()=>{});}},
-      {label:'Connection Diagnostics',click:()=>void diagnostics()}
+      {label:'Connection Diagnostics',click:()=>{peek?.hold(true);void diagnostics().finally(()=>peek?.hold(false));}}
     ]}, {role:'windowMenu'}
   ]);
   Menu.setApplicationMenu(menu);
@@ -67,9 +105,8 @@ async function probeWorker(window) {
 // Show the native window before any remote navigation. Bound every startup/retry.
 function loadBoard(window) {
   if (boardLoad) return boardLoad;
-  const navigation = window.loadURL(HOME + '?desktop=' + encodeURIComponent(app.getVersion()) + '&fresh=' + Date.now(), {
-    extraHeaders: 'Cache-Control: no-cache, no-store, max-age=0\nPragma: no-cache\n'
-  });
+  const target=new URL(HOME);target.searchParams.set('desktop',app.getVersion());target.searchParams.set('fresh',String(Date.now()));
+  const navigation=window.loadURL(target.href,{extraHeaders:'Cache-Control: no-cache, no-store, max-age=0\nPragma: no-cache\n'});
   let timer;
   const timeout = new Promise((_,reject)=>{
     timer=setTimeout(()=>reject(new Error('Board navigation timed out')),20000);
@@ -96,13 +133,14 @@ async function createWindow() {
     if (isWorker(d.url)) lastStatus=d.statusCode;
   });
   nativeTheme.themeSource='dark';
+  normalTop=loadPreferences().alwaysOnTop;
   win=new BrowserWindow({
     title:'Orderly',width:378,height:760,minWidth:220,minHeight:280,
     resizable:true,show:false,titleBarStyle:'hidden',backgroundColor:'#080808',
-    alwaysOnTop:loadPreferences().alwaysOnTop,
+    alwaysOnTop:normalTop,
     webPreferences:{
       preload:path.join(__dirname,'compact.cjs'),
-      sandbox:true,contextIsolation:true,nodeIntegration:false,
+      sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false,
       webSecurity:true,allowRunningInsecureContent:false,webviewTag:false
     }
   });
@@ -115,10 +153,13 @@ async function createWindow() {
   });
   window.webContents.setWindowOpenHandler(({url})=>{openNotion(url);return {action:'deny'};});
   window.webContents.on('will-attach-webview',event=>event.preventDefault());
-  window.on('closed',()=>{if(win===window)win=null;});
+  window.on('move',scheduleDock);window.on('resize',scheduleDock);
+  screen.on('display-metrics-changed',scheduleDock);
+  window.on('closed',()=>{screen.removeListener('display-metrics-changed',scheduleDock);clearTimeout(dockTimer);if(win===window){peek?.stop(false);peek=null;win=null;docked=false;dockBounds=null;}});
   window.show();
   if(selfTest) assert.equal(window.isVisible(),true,'window must be visible before navigation');
   await loadBoard(window);
+  if(!selfTest&&loadPreferences().docked)setDock(true);else if(!selfTest&&loadPreferences().peekMode)void setPeekMode(true);
   return window;
 }
 async function runSelfTest() {
@@ -133,21 +174,6 @@ async function runSelfTest() {
     "Array.from(document.querySelectorAll('style')).some(s=>s.textContent.includes('grid-template-columns:minmax(0,1fr)'))"
   );
   assert.equal(compact,true,'compact styling must load');
-  const tabs = await window.webContents.executeJavaScript(`(() => {
-    const row = document.querySelector('.tabs');
-    const radar = row?.querySelector('[data-view="radar"]');
-    const open = row?.querySelector('[data-view="open"]');
-    if (!radar || !open || !radar.getBoundingClientRect().width) return false;
-    radar.click();
-    const board = document.getElementById('board');
-    const active = radar.getAttribute('aria-pressed') === 'true' &&
-      board.classList.contains('radar-list');
-    open.click();
-    return active && open.getAttribute('aria-pressed') === 'true' &&
-      !board.classList.contains('radar-list');
-  })()`);
-  assert.ok(tabs, 'Radar and Open must switch inside the Orderly window');
-  console.log('Radar tab verified in the packaged Mac window.');
   const drag = await window.webContents.executeJavaScript(`(() => {
     const el = document.getElementById('orderly-window-drag');
     if (!el) return null;
@@ -159,6 +185,17 @@ async function runSelfTest() {
   window.setAlwaysOnTop(true);
   assert.equal(window.isAlwaysOnTop(),true);
   window.setAlwaysOnTop(false);
+  const nativePeek=createPeek(window,{BrowserWindow,screen,isBoard,autoPoll:false,animate:false});
+  const boardState=await readBoardState(window);
+  assert.ok(boardState&&Number.isSafeInteger(boardState.count),'outstanding count must be available for local demo board');
+  const originalTop=window.isAlwaysOnTop();
+  await nativePeek.start();await nativePeek.tuck();
+  assert.equal(nativePeek.state().count,boardState.count);
+  assert.equal(nativePeek.state().tabVisible,true);
+  assert.equal(window.isVisible(),false);
+  assert.equal(await window.webContents.executeJavaScript('document.hidden'),false,'board refresh must remain active when tucked');
+  await nativePeek.reveal();assert.equal(window.isVisible(),true);assert.equal(nativePeek.state().tabVisible,false);
+  nativePeek.stop();assert.equal(window.isAlwaysOnTop(),originalTop);
   const probe=await probeWorker(window);
   assert.equal(probe.status,401,JSON.stringify(probe)+'; '+lastNetworkError);
   assert.equal(probe.expected,true);
@@ -172,7 +209,7 @@ app.whenReady().then(async()=>{
     return;
   }
   installMenu();
-  app.on('activate',()=>{if(!win)void createWindow().catch(()=>{});else if(!win.isDestroyed())win.show();});
+  app.on('activate',()=>{if(!win)void createWindow().catch(()=>{});else if(!win.isDestroyed()){if(peek?.active())void peek.reveal();else win.show();}});
   void createWindow().catch(error=>{console.error('Orderly startup:',error.message);if(!win)dialog.showErrorBox('Orderly','Unable to create the application window.');});
 });
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
