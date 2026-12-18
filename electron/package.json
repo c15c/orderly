@@ -1,7 +1,7 @@
 {
   "name": "orderly",
-  "productName": "Orderly",
-  "version": "0.1.15",
+  "productName": "orderly",
+  "version": "0.1.16",
   "description": "Orderly desktop board for macOS",
   "author": "Orderly",
   "private": true,
@@ -17,7 +17,7 @@
   },
   "build": {
     "appId": "io.github.c15c.orderly",
-    "productName": "Orderly",
+    "productName": "orderly",
     "asar": true,
     "extraResources": [{"from":"build/orderly-dock","to":"orderly-dock"}],
     "files": [
@@ -39,7 +39,8 @@
       "identity": "-",
       "notarize": false,
       "category": "public.app-category.productivity",
-      "artifactName": "Orderly-${version}-${arch}.${ext}"
+      "artifactName": "orderly.${version}.${ext}",
+      "extendInfo": {"CFBundleDisplayName":"orderly."}
     },
     "dmg": {
       "sign": false

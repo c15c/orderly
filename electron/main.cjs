@@ -1,4 +1,4 @@
-const {app,BrowserWindow,Menu,dialog,shell,session,nativeTheme,screen} = require('electron');
+const {app,BrowserWindow,Menu,dialog,shell,session,nativeTheme,screen,systemPreferences} = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -9,7 +9,10 @@ const {HOME,WORKER,isBoard,isNotion,isWorker} = require('./rules.cjs');
 const {createPeek,readBoardState} = require('./peek.cjs');
 const selfTest = process.argv.includes('--self-test');
 app.setName('Orderly');
+// Keep the existing Chromium and preferences profile independent of bundle branding.
+if(!selfTest)app.setPath('userData',path.join(app.getPath('appData'),'Orderly'));
 if (selfTest) app.setPath('userData',fs.mkdtempSync(path.join(os.tmpdir(),'orderly-smoke-')));
+let dockStatus='Not running', dockReport={};
 let docked=false, dockBounds=null, dockTimer=null, reserveSpace=false, dockHelper=null, helperSignature='', helperGeneration=0, helperPrompt=false;
 let win, peek=null, peekSwitching=false, normalTop=false, boardLoad = null, lastNetworkError = 'No network error recorded', lastStatus = null;
 function preferencePath() { return path.join(app.getPath('userData'),'window-settings.json'); }
@@ -40,7 +43,7 @@ async function setPeekMode(enabled){
   finally{peekSwitching=false;if(item){item.checked=!!peek?.active();item.enabled=true}savePreferences();}
 }
 function stopDockHelper(){
-  helperGeneration++;helperSignature='';
+  helperGeneration++;helperSignature='';dockStatus='Not running';
   const old=dockHelper;dockHelper=null;
   if(old&&!old.killed)old.kill('SIGTERM');
   return old;
@@ -56,16 +59,20 @@ function syncDockHelper(){
     if(generation!==helperGeneration||!docked||!reserveSpace)return;
     const bin=app.isPackaged?path.join(process.resourcesPath,'orderly-dock'):path.join(__dirname,'build','orderly-dock');
     const prompt=helperPrompt?'prompt':'quiet';helperPrompt=false;
-    const child=spawn(bin,[a.x,a.y,a.width,a.height,width,process.pid,process.pid,prompt].map(String),{stdio:'ignore'});
+    if(!systemPreferences.isTrustedAccessibilityClient(false)&&prompt==='prompt')systemPreferences.isTrustedAccessibilityClient(true);
+    dockStatus='Starting helper';dockReport={};
+    const child=spawn(bin,[a.x,a.y,a.width,a.height,width,process.pid,process.pid,prompt].map(String),{stdio:['ignore','pipe','pipe']});
+    let buffer='';child.stdout.on('data',chunk=>{if(generation!==helperGeneration)return;buffer+=chunk.toString();let i;while((i=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,i);buffer=buffer.slice(i+1);try{dockReport=JSON.parse(line);dockStatus=dockReport.trusted?'Running':'Waiting for Accessibility permission';}catch{}}if(buffer.length>8192)buffer='';});
+    child.stderr.on('data',()=>{if(generation===helperGeneration)dockStatus='Helper reported an error';});
     dockHelper=child;
-    const failed=()=>{
+    const failed=(reason)=>{
       if(generation!==helperGeneration)return;
-      dockHelper=null;helperSignature='';reserveSpace=false;
+      dockHelper=null;helperSignature='';reserveSpace=false;dockStatus='Stopped: '+reason;
       const item=Menu.getApplicationMenu()?.getMenuItemById('reserve-space');if(item)item.checked=false;
       savePreferences();
       if(win&&!win.isDestroyed())void dialog.showMessageBox(win,{type:'info',message:'Allow Orderly to manage window positions in macOS Accessibility settings, then enable Reserve desktop space again.',detail:'System Settings > Privacy & Security > Accessibility. Dock right remains available.',buttons:['OK']});
     };
-    child.once('error',failed);child.once('exit',code=>{if(code!==0&&reserveSpace)failed()});
+    child.once('error',error=>failed(error.code||'launch error'));child.once('exit',(code,signal)=>{if(generation===helperGeneration&&reserveSpace)failed('exit '+(code??signal))});
   };
   if(old&&old.exitCode===null)old.once('close',start);else start();
 }
@@ -90,6 +97,20 @@ function setDock(enabled){
   const item=Menu.getApplicationMenu()?.getMenuItemById('dock-right');if(item)item.checked=docked;
   savePreferences();
 }
+async function dockDiagnostics(){
+  if(!win||win.isDestroyed())return;
+  const info=dockReport;
+  const result=await dialog.showMessageBox(win,{type:'info',title:'orderly. desktop space',message:dockStatus,detail:[
+    'Orderly Accessibility: '+(systemPreferences.isTrustedAccessibilityClient(false)?'Granted':'Not granted'),
+    'Helper Accessibility: '+(info.trusted===true?'Granted':info.trusted===false?'Not granted':'Not reported'),
+    'Docked: '+docked+' · Reserve enabled: '+reserveSpace,
+    'Windows examined: '+(info.examined??0)+' · Overlapping: '+(info.overlapping??0),
+    'Adjusted: '+(info.adjusted??0)+' · Failed: '+(info.failed??0),
+    'Last AX error: '+(info.error??'None reported'),
+    'Only ordinary resizable windows on this display are managed.'
+  ].join('\n'),buttons:['OK','Open Accessibility settings'],defaultId:0,cancelId:0});
+  if(result.response===1)void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
+}
 function installMenu() {
   const menu = Menu.buildFromTemplate([
     {role:'appMenu'}, {role:'editMenu'},
@@ -99,6 +120,7 @@ function installMenu() {
       }},
       {label:'Dock right (always on top)',type:'checkbox',id:'dock-right',checked:false,click(item){setDock(item.checked);}},
       {label:'Reserve desktop space (Accessibility)',type:'checkbox',id:'reserve-space',checked:loadPreferences().reserveSpace===true,click(item){reserveSpace=item.checked;if(reserveSpace){helperPrompt=true;if(!docked)setDock(true);else syncDockHelper();}else stopDockHelper();savePreferences();}},
+      {label:'Desktop space diagnostics',click:()=>{peek?.hold(true);void dockDiagnostics().finally(()=>peek?.hold(false));}},
       {label:'Peek Mode',type:'checkbox',id:'peek-mode',checked:false,click(item){void setPeekMode(item.checked);}},
       {label:'Reload Orderly',accelerator:'CmdOrCtrl+R',click(){if(win&&!win.isDestroyed())void loadBoard(win).catch(()=>{});}},
       {label:'Connection Diagnostics',click:()=>{peek?.hold(true);void diagnostics().finally(()=>peek?.hold(false));}}
@@ -168,7 +190,7 @@ async function createWindow() {
   nativeTheme.themeSource='dark';
   normalTop=loadPreferences().alwaysOnTop;reserveSpace=loadPreferences().reserveSpace===true;
   win=new BrowserWindow({
-    title:'Orderly',width:378,height:760,minWidth:220,minHeight:280,
+    title:'orderly.',width:378,height:760,minWidth:220,minHeight:280,
     resizable:true,show:false,titleBarStyle:'hidden',backgroundColor:'#080808',
     alwaysOnTop:normalTop,
     webPreferences:{

@@ -54,12 +54,13 @@ jobs:
           MOUNT="$(mktemp -d)"
           trap 'hdiutil detach "$MOUNT" >/dev/null 2>&1 || true; rmdir "$MOUNT" 2>/dev/null || true' EXIT
           hdiutil attach "$DMG" -readonly -nobrowse -mountpoint "$MOUNT"
-          APP="$MOUNT/Orderly.app"
+          APP="$MOUNT/orderly.app"
+          EXEC="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP/Contents/Info.plist")"
           test -d "$APP"
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "0.1.15"
-          lipo "$APP/Contents/MacOS/Orderly" -verify_arch arm64 x86_64
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "0.1.16"
+          lipo "$APP/Contents/MacOS/$EXEC" -verify_arch arm64 x86_64
           codesign --verify --deep --strict "$APP"
-          "$APP/Contents/MacOS/Orderly" --self-test
+          "$APP/Contents/MacOS/$EXEC" --self-test
       - uses: actions/upload-artifact@v4
         with:
           name: Orderly-Electron-macOS-universal
