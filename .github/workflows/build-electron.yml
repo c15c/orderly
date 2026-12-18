@@ -34,6 +34,14 @@ jobs:
           node --check /tmp/orderly-board.js
           node --check bridge/radar.mjs
           node --input-type=module --check < api/radar.js
+      - name: Build native Accessibility window helper
+        run: |
+          set -euo pipefail
+          xcrun swiftc -O -target arm64-apple-macos12.0 electron/dock.swift -o /tmp/orderly-dock-arm64
+          xcrun swiftc -O -target x86_64-apple-macos12.0 electron/dock.swift -o /tmp/orderly-dock-x64
+          lipo -create /tmp/orderly-dock-arm64 /tmp/orderly-dock-x64 -output electron/build/orderly-dock
+          chmod +x electron/build/orderly-dock
+          codesign --force --sign - electron/build/orderly-dock
       - name: Build universal Mac DMG
         working-directory: electron
         run: npm run dist
@@ -48,7 +56,7 @@ jobs:
           hdiutil attach "$DMG" -readonly -nobrowse -mountpoint "$MOUNT"
           APP="$MOUNT/Orderly.app"
           test -d "$APP"
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "0.1.13"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")" = "0.1.14"
           lipo "$APP/Contents/MacOS/Orderly" -verify_arch arm64 x86_64
           codesign --verify --deep --strict "$APP"
           "$APP/Contents/MacOS/Orderly" --self-test

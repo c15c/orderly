@@ -20,7 +20,7 @@ async function readBoardState(window){
 }
 function createPeek(window,{BrowserWindow,screen,isBoard,autoPoll=true,animate=true}){
   let tab=null,timer=null,phase='off',generation=0,original=null,displayId=null,size=null,lastInside=0;
-  let held=false,reading=false,lastRead=0,boardBusy=false,lastCount=null,lastLabel='';
+  let pinned=false,held=false,reading=false,lastRead=0,boardBusy=false,lastCount=null,lastLabel='';
   const currentDisplay=()=>screen.getAllDisplays().find(d=>d.id===displayId)||screen.getPrimaryDisplay();
   const layout=()=>geometry(currentDisplay().workArea,size);
   function updateLabel(){
@@ -46,9 +46,11 @@ function createPeek(window,{BrowserWindow,screen,isBoard,autoPoll=true,animate=t
     displayId=screen.getDisplayMatching(original.bounds).id;
     size={width:original.bounds.width,height:original.bounds.height};
     const bounds=layout().tab;
-    tab=new BrowserWindow({...bounds,show:false,frame:false,resizable:false,movable:false,focusable:false,skipTaskbar:true,
+    tab=new BrowserWindow({...bounds,show:false,frame:false,resizable:false,movable:false,focusable:true,skipTaskbar:true,
       alwaysOnTop:true,hasShadow:false,backgroundColor:'#151515',title:'Orderly outstanding orders',
       webPreferences:{partition:'orderly-peek-tab',sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}});
+    tab.on('focus',()=>{pinned=true;void reveal(true).catch(()=>stop())});
+    window.on('focus',pin);window.on('blur',unpin);
     tab.webContents.on('will-navigate',e=>e.preventDefault());
     tab.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     try{
@@ -68,8 +70,10 @@ function createPeek(window,{BrowserWindow,screen,isBoard,autoPoll=true,animate=t
       if(i<5)await new Promise(r=>setTimeout(r,22));
     }
   }
+  function pin(){if(phase==='open'||phase==='moving')pinned=true;}
+  function unpin(){if(!pinned)return;pinned=false;lastInside=Date.now();}
   async function tuck(){
-    if(phase!=='open'||held||boardBusy||window.isDestroyed()||!tab||tab.isDestroyed()||window.isFullScreen())return;
+    if(phase!=='open'||pinned||held||boardBusy||window.isDestroyed()||!tab||tab.isDestroyed()||window.isFullScreen())return;
     const bounds=window.getBounds();size={width:bounds.width,height:bounds.height};
     const target=layout();phase='moving';const token=++generation;
     tab.setBounds(target.tab);tab.showInactive();updateLabel();
@@ -79,8 +83,9 @@ function createPeek(window,{BrowserWindow,screen,isBoard,autoPoll=true,animate=t
     if(token!==generation||window.isDestroyed())return;
     window.hide();move(target.panel);phase='hidden';lastInside=Date.now();void refresh();
   }
-  async function reveal(){
-    if(phase==='open'){lastInside=Date.now();if(window.isMinimized())window.restore();window.show();return}
+  async function reveal(activate=false){
+    if(activate)pinned=true;
+    if(phase==='open'){lastInside=Date.now();if(window.isMinimized())window.restore();if(activate){window.show();window.focus()}else window.showInactive();return}
     if(phase!=='hidden'||window.isDestroyed()||!tab||tab.isDestroyed())return;
     phase='moving';const token=++generation,target=layout().panel;
     if(window.isMinimized())window.restore();
@@ -88,7 +93,7 @@ function createPeek(window,{BrowserWindow,screen,isBoard,autoPoll=true,animate=t
     move(start);window.showInactive();tab.hide();
     await slide(start,target,token);
     if(token!==generation||window.isDestroyed())return;
-    phase='open';lastInside=Date.now();void refresh();
+    phase='open';lastInside=Date.now();if(pinned){window.show();window.focus()}void refresh();
   }
   function tick(){
     if(phase==='off'||window.isDestroyed()||!tab||tab.isDestroyed())return;
@@ -102,11 +107,11 @@ function createPeek(window,{BrowserWindow,screen,isBoard,autoPoll=true,animate=t
       if(contains(b,point))void reveal().catch(()=>stop());
       return;
     }
-    if(held||boardBusy||window.isFullScreen()||contains(window.getBounds(),point)){lastInside=now;return}
+    if(pinned||held||boardBusy||window.isFullScreen()||contains(window.getBounds(),point)){lastInside=now;return}
     if(now-lastInside>=650)void tuck().catch(()=>stop());
   }
   function stop(restore=true){
-    generation++;phase='off';held=false;boardBusy=false;clearInterval(timer);timer=null;
+    generation++;phase='off';pinned=false;window.removeListener('focus',pin);window.removeListener('blur',unpin);held=false;boardBusy=false;clearInterval(timer);timer=null;
     if(tab&&!tab.isDestroyed())tab.destroy();tab=null;
     if(restore&&original&&!window.isDestroyed()){
       const d=screen.getDisplayMatching(original.bounds),a=d.workArea,b=original.bounds;
@@ -117,6 +122,6 @@ function createPeek(window,{BrowserWindow,screen,isBoard,autoPoll=true,animate=t
     original=null;
   }
   return {start,stop,tuck,reveal,refresh,hold(value){held=value;lastInside=Date.now()},setNormalTop(value){if(original)original.top=value},
-    active:()=>phase!=='off',state:()=>({phase,count:lastCount,tabVisible:!!tab&&!tab.isDestroyed()&&tab.isVisible(),tabBounds:tab&&!tab.isDestroyed()?tab.getBounds():null})};
+    active:()=>phase!=='off',state:()=>({phase,pinned,count:lastCount,tabVisible:!!tab&&!tab.isDestroyed()&&tab.isVisible(),tabBounds:tab&&!tab.isDestroyed()?tab.getBounds():null})};
 }
 module.exports={createPeek,geometry,contains,readBoardState};

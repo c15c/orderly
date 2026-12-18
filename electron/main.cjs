@@ -3,24 +3,25 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const {spawn}=require('node:child_process');
 const {HOME,WORKER,isBoard,isNotion,isWorker} = require('./rules.cjs');
 
 const {createPeek,readBoardState} = require('./peek.cjs');
 const selfTest = process.argv.includes('--self-test');
 app.setName('Orderly');
 if (selfTest) app.setPath('userData',fs.mkdtempSync(path.join(os.tmpdir(),'orderly-smoke-')));
-let docked=false, dockBounds=null, dockTimer=null;
+let docked=false, dockBounds=null, dockTimer=null, reserveSpace=false, dockHelper=null, helperSignature='', helperGeneration=0, helperPrompt=false;
 let win, peek=null, peekSwitching=false, normalTop=false, boardLoad = null, lastNetworkError = 'No network error recorded', lastStatus = null;
 function preferencePath() { return path.join(app.getPath('userData'),'window-settings.json'); }
 function loadPreferences() {
-  try { const p=JSON.parse(fs.readFileSync(preferencePath(),'utf8'));return {alwaysOnTop:p.alwaysOnTop===true,peekMode:p.peekMode===true,docked:p.docked===true}; }
+  try { const p=JSON.parse(fs.readFileSync(preferencePath(),'utf8'));return {alwaysOnTop:p.alwaysOnTop===true,peekMode:p.peekMode===true,docked:p.docked===true,reserveSpace:p.reserveSpace===true}; }
   catch { return {alwaysOnTop:false,peekMode:false}; }
 }
 function savePreferences() {
   if (selfTest || !win || win.isDestroyed()) return;
   try {
     fs.mkdirSync(app.getPath('userData'),{recursive:true});
-    fs.writeFileSync(preferencePath(),JSON.stringify({alwaysOnTop:normalTop,peekMode:!!peek?.active(),docked}),{mode:0o600});
+    fs.writeFileSync(preferencePath(),JSON.stringify({alwaysOnTop:normalTop,peekMode:!!peek?.active(),docked,reserveSpace}),{mode:0o600});
   } catch { console.error('Could not save window preference'); }
 }
 function openNotion(url) { if (isNotion(url)) void shell.openExternal(url).catch(()=>{}); }
@@ -38,12 +39,43 @@ async function setPeekMode(enabled){
   }catch(e){peek?.stop();peek=null;console.error('Peek mode:',e.message);if(win&&!win.isDestroyed())void dialog.showMessageBox(win,{type:'warning',message:'Peek mode could not start.',buttons:['OK']});}
   finally{peekSwitching=false;if(item){item.checked=!!peek?.active();item.enabled=true}savePreferences();}
 }
+function stopDockHelper(){
+  helperGeneration++;helperSignature='';
+  const old=dockHelper;dockHelper=null;
+  if(old&&!old.killed)old.kill('SIGTERM');
+  return old;
+}
+function syncDockHelper(){
+  if(!docked||!reserveSpace||selfTest||process.platform!=='darwin'||!win||win.isDestroyed())return;
+  const a=screen.getDisplayMatching(win.getBounds()).workArea;
+  const width=win.getBounds().width,signature=[a.x,a.y,a.width,a.height,width].join(',');
+  if(signature===helperSignature)return;
+  const old=stopDockHelper(),generation=helperGeneration;
+  helperSignature=signature;
+  const start=()=>{
+    if(generation!==helperGeneration||!docked||!reserveSpace)return;
+    const bin=app.isPackaged?path.join(process.resourcesPath,'orderly-dock'):path.join(__dirname,'build','orderly-dock');
+    const prompt=helperPrompt?'prompt':'quiet';helperPrompt=false;
+    const child=spawn(bin,[a.x,a.y,a.width,a.height,width,process.pid,process.pid,prompt].map(String),{stdio:'ignore'});
+    dockHelper=child;
+    const failed=()=>{
+      if(generation!==helperGeneration)return;
+      dockHelper=null;helperSignature='';reserveSpace=false;
+      const item=Menu.getApplicationMenu()?.getMenuItemById('reserve-space');if(item)item.checked=false;
+      savePreferences();
+      if(win&&!win.isDestroyed())void dialog.showMessageBox(win,{type:'info',message:'Allow Orderly to manage window positions in macOS Accessibility settings, then enable Reserve desktop space again.',detail:'System Settings > Privacy & Security > Accessibility. Dock right remains available.',buttons:['OK']});
+    };
+    child.once('error',failed);child.once('exit',code=>{if(code!==0&&reserveSpace)failed()});
+  };
+  if(old&&old.exitCode===null)old.once('close',start);else start();
+}
 function alignDock(){
   if(!docked||!win||win.isDestroyed())return;
   const current=win.getBounds(),a=screen.getDisplayMatching(current).workArea;
   const width=Math.min(a.width,Math.max(220,current.width));
   const target={x:a.x+a.width-width,y:a.y,width,height:a.height};
   if(Object.keys(target).some(k=>target[k]!==current[k]))win.setBounds(target);
+  syncDockHelper();
 }
 function scheduleDock(){if(!docked)return;clearTimeout(dockTimer);dockTimer=setTimeout(alignDock,120);}
 function setDock(enabled){
@@ -53,7 +85,7 @@ function setDock(enabled){
     if(!docked)dockBounds=win.getBounds();
     docked=true;alignDock();win.setAlwaysOnTop(true);
   }else{
-    docked=false;clearTimeout(dockTimer);if(dockBounds)win.setBounds(dockBounds);dockBounds=null;win.setAlwaysOnTop(normalTop);
+    docked=false;stopDockHelper();clearTimeout(dockTimer);if(dockBounds)win.setBounds(dockBounds);dockBounds=null;win.setAlwaysOnTop(normalTop);
   }
   const item=Menu.getApplicationMenu()?.getMenuItemById('dock-right');if(item)item.checked=docked;
   savePreferences();
@@ -66,6 +98,7 @@ function installMenu() {
         if (win && !win.isDestroyed()) {normalTop=item.checked;if(peek?.active())peek.setNormalTop(normalTop);else if(!docked)win.setAlwaysOnTop(normalTop);savePreferences();}
       }},
       {label:'Dock right (always on top)',type:'checkbox',id:'dock-right',checked:false,click(item){setDock(item.checked);}},
+      {label:'Reserve desktop space (Accessibility)',type:'checkbox',id:'reserve-space',checked:loadPreferences().reserveSpace===true,click(item){reserveSpace=item.checked;if(reserveSpace){helperPrompt=true;if(!docked)setDock(true);else syncDockHelper();}else stopDockHelper();savePreferences();}},
       {label:'Peek Mode',type:'checkbox',id:'peek-mode',checked:false,click(item){void setPeekMode(item.checked);}},
       {label:'Reload Orderly',accelerator:'CmdOrCtrl+R',click(){if(win&&!win.isDestroyed())void loadBoard(win).catch(()=>{});}},
       {label:'Connection Diagnostics',click:()=>{peek?.hold(true);void diagnostics().finally(()=>peek?.hold(false));}}
@@ -133,7 +166,7 @@ async function createWindow() {
     if (isWorker(d.url)) lastStatus=d.statusCode;
   });
   nativeTheme.themeSource='dark';
-  normalTop=loadPreferences().alwaysOnTop;
+  normalTop=loadPreferences().alwaysOnTop;reserveSpace=loadPreferences().reserveSpace===true;
   win=new BrowserWindow({
     title:'Orderly',width:378,height:760,minWidth:220,minHeight:280,
     resizable:true,show:false,titleBarStyle:'hidden',backgroundColor:'#080808',
@@ -155,7 +188,7 @@ async function createWindow() {
   window.webContents.on('will-attach-webview',event=>event.preventDefault());
   window.on('move',scheduleDock);window.on('resize',scheduleDock);
   screen.on('display-metrics-changed',scheduleDock);
-  window.on('closed',()=>{screen.removeListener('display-metrics-changed',scheduleDock);clearTimeout(dockTimer);if(win===window){peek?.stop(false);peek=null;win=null;docked=false;dockBounds=null;}});
+  window.on('closed',()=>{screen.removeListener('display-metrics-changed',scheduleDock);clearTimeout(dockTimer);stopDockHelper();if(win===window){peek?.stop(false);peek=null;win=null;docked=false;dockBounds=null;}});
   window.show();
   if(selfTest) assert.equal(window.isVisible(),true,'window must be visible before navigation');
   await loadBoard(window);
@@ -195,6 +228,7 @@ async function runSelfTest() {
   assert.equal(window.isVisible(),false);
   assert.equal(await window.webContents.executeJavaScript('document.hidden'),false,'board refresh must remain active when tucked');
   await nativePeek.reveal();assert.equal(window.isVisible(),true);assert.equal(nativePeek.state().tabVisible,false);
+  await nativePeek.reveal(true);assert.equal(nativePeek.state().pinned,true);await nativePeek.tuck();assert.equal(window.isVisible(),true,'clicked Peek stays open');
   nativePeek.stop();assert.equal(window.isAlwaysOnTop(),originalTop);
   const probe=await probeWorker(window);
   assert.equal(probe.status,401,JSON.stringify(probe)+'; '+lastNetworkError);
@@ -209,7 +243,8 @@ app.whenReady().then(async()=>{
     return;
   }
   installMenu();
-  app.on('activate',()=>{if(!win)void createWindow().catch(()=>{});else if(!win.isDestroyed()){if(peek?.active())void peek.reveal();else win.show();}});
+  app.on('activate',()=>{if(!win)void createWindow().catch(()=>{});else if(!win.isDestroyed()){if(peek?.active())void peek.reveal(true);else win.show();}});
   void createWindow().catch(error=>{console.error('Orderly startup:',error.message);if(!win)dialog.showErrorBox('Orderly','Unable to create the application window.');});
 });
+app.on('before-quit',()=>stopDockHelper());
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});

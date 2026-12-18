@@ -1,7 +1,7 @@
 {
   "name": "orderly",
   "productName": "Orderly",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "Orderly desktop board for macOS",
   "author": "Orderly",
   "private": true,
@@ -19,6 +19,7 @@
     "appId": "io.github.c15c.orderly",
     "productName": "Orderly",
     "asar": true,
+    "extraResources": [{"from":"build/orderly-dock","to":"orderly-dock"}],
     "files": [
       "main.cjs",
       "rules.cjs",
